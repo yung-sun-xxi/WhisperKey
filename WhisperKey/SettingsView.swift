@@ -320,9 +320,27 @@ struct PopoverContent: View {
                     appState: coordinator.state,
                     cancelAction: coordinator.cancelActiveOperation
                 )
-                HistorySection(history: coordinator.history, coordinator: coordinator)
+                KeysHelpSection(settings: coordinator.settings)
                 Divider()
                     .opacity(0.55)
+                HStack {
+                    Button {
+                        HistoryFullWindowController.show(history: coordinator.history, coordinator: coordinator)
+                    } label: {
+                        Text("Full history")
+                            .font(.system(size: 12, weight: .regular))
+                    }
+                    .controlSize(.small)
+                    .disabled(coordinator.history.entries.isEmpty)
+                    Spacer()
+                    Button {
+                        NSApplication.shared.terminate(nil)
+                    } label: {
+                        Text("Quit")
+                            .font(.system(size: 12, weight: .regular))
+                    }
+                        .keyboardShortcut("q")
+                }
                 HStack {
                     Button {
                         coordinator.openSettingsWindow()
@@ -332,13 +350,6 @@ struct PopoverContent: View {
                     }
                     .keyboardShortcut(",", modifiers: [.command])
                     Spacer()
-                    Button {
-                        NSApplication.shared.terminate(nil)
-                    } label: {
-                        Text("Quit")
-                            .font(.system(size: 12, weight: .regular))
-                    }
-                        .keyboardShortcut("q")
                 }
             }
             .padding(Self.contentInsets)
@@ -406,8 +417,6 @@ private struct CommandCenterHeader: View {
 
             UsageSummaryRow(summary: summary)
 
-            HeaderPeriodPicker(selection: $settings.usageStatsRange)
-
             HStack(spacing: 12) {
                 HeaderOutputToggle(
                     title: "Clipboard",
@@ -422,8 +431,30 @@ private struct CommandCenterHeader: View {
                 )
             }
             .frame(maxWidth: .infinity)
+
+            Text(outputCaption)
+                .font(PopoverTypography.caption)
+                .foregroundColor(PopoverTypography.secondaryColor)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Says what the two toggles above will actually do to the next transcript, so the
+    /// switches are readable without guessing.
+    private var outputCaption: String {
+        switch (settings.saveTranscriptionToClipboard, settings.autoPasteTranscription) {
+        case (true, true):
+            return "The transcript is typed at your cursor and a copy is kept on the clipboard."
+        case (true, false):
+            return "The transcript is copied to the clipboard; paste it yourself with ⌘V."
+        case (false, true):
+            return "The transcript is typed at your cursor; the clipboard is left alone."
+        case (false, false):
+            return "The transcript only appears in Full history."
+        }
     }
 
     private var headerRow: some View {
@@ -574,39 +605,6 @@ private struct UsageMetricColumn: View {
     }
 }
 
-private struct HeaderPeriodPicker: View {
-    @Binding var selection: UsageStatsRange
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(UsageStatsRange.allCases, id: \.self) { range in
-                Button {
-                    selection = range
-                } label: {
-                    Text(range.compactLabel)
-                        .font(PopoverTypography.button)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 21)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(selection == range ? Color.white : PopoverTypography.primaryColor)
-                .background {
-                    if selection == range {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color.accentColor)
-                    }
-                }
-                .help(range.displayName)
-            }
-        }
-        .padding(1.5)
-        .frame(maxWidth: .infinity)
-        .background(HeaderSurfaceColor.bar, in: RoundedRectangle(cornerRadius: 7))
-        .help("Choose the usage stats range")
-    }
-}
-
 private struct HeaderOutputToggle: View {
     let title: String
     @Binding var isOn: Bool
@@ -633,6 +631,49 @@ private struct HeaderVerticalDivider: View {
         Rectangle()
             .fill(HeaderSurfaceColor.divider)
             .frame(width: 1, height: 24)
+    }
+}
+
+/// The popover's key reference. The rows come from `KeyReference`, so the help always
+/// describes the settings it is shown with — trigger key, mode, Esc cancellation, and the
+/// popup only while it is enabled.
+private struct KeysHelpSection: View {
+    @ObservedObject var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("The keys")
+                .font(PopoverTypography.strongSectionTitle)
+                .foregroundColor(PopoverTypography.primaryColor)
+            ForEach(KeyReference.lines(
+                trigger: settings.triggerKey,
+                mode: settings.triggerMode,
+                escapeCancels: settings.escapeToCancelRecording,
+                quickPasteEnabled: settings.quickPasteEnabled,
+                quickPasteTrigger: settings.quickPasteTriggerKey
+            )) { line in
+                HStack(alignment: .top, spacing: 8) {
+                    Text(line.symbol)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(PopoverTypography.primaryColor)
+                        .frame(width: 22, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(line.name) · \(line.location)")
+                            .font(PopoverTypography.caption)
+                            .foregroundColor(PopoverTypography.primaryColor)
+                            .lineLimit(1)
+                        Text(line.action)
+                            .font(PopoverTypography.caption)
+                            .foregroundColor(PopoverTypography.secondaryColor)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1178,6 +1219,16 @@ private struct GeneralSettingsPane: View {
             SettingsRow("Launch at login") {
                 LaunchAtLoginToggle()
             }
+            SettingsRow("Stats range") {
+                Picker("", selection: $settings.usageStatsRange) {
+                    ForEach(UsageStatsRange.allCases, id: \.self) { range in
+                        Text(range.displayName).tag(range)
+                    }
+                }
+                .labelsHidden()
+                .settingsControlFrame()
+                .help("The range the menu bar counters cover.")
+            }
             SettingsRow("History size") {
                 HStack(spacing: 6) {
                     TextField("", value: $settings.historyMaxEntries, format: .number)
@@ -1198,6 +1249,16 @@ private struct GeneralSettingsPane: View {
                 .frame(height: SettingsWindowLayout.settingsControlHeight, alignment: .center)
             }
             HStack {
+                Button("Clear history…", role: .destructive) {
+                    ClearHistoryConfirmation.present(from: ownerWindow) {
+                        coordinator.history.clear()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .foregroundStyle(.red)
+                .controlSize(.small)
+                .disabled(coordinator.history.entries.isEmpty)
+                Spacer(minLength: 0)
                 Button("Reset usage…", role: .destructive) {
                     UsageResetWindowController.show(
                         currentKey: ProviderModelKey(

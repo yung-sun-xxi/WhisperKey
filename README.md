@@ -12,14 +12,17 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 
 ## Features
 
-- Menu bar app with a compact command center.
+- Menu bar popover with usage counters, output toggles with a plain-words caption, and a
+  key reference generated from the current settings.
 - Configurable trigger key: Right Option, Right Command, or Right Shift.
 - Tap and hold trigger modes.
 - Esc-to-cancel while recording.
 - OpenAI and Groq provider support with selectable models.
 - API key validation and storage in the macOS Keychain.
 - Optional clipboard output and auto-paste.
-- Local transcription history with configurable retention.
+- Local transcription history in a full history window with configurable retention; the
+  popover links to it instead of embedding it.
+- Usage stats range (Today/7d/30d/All) is chosen in Settings → General.
 - Optional quick-paste popup: hold a key to pick from recent clipboard entries — with the pointer or with the up and down arrows — and paste without leaving the field. Off by default.
 - Local usage counters by provider and model.
 - Optional sound effects and launch-at-login support.
