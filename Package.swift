@@ -68,6 +68,7 @@ let package = Package(
         .testTarget(name: "QuickPasteTests", dependencies: ["QuickPaste", "ClipboardHistoryStore", "HotkeyEngine", "PasteEngine"]),
         .testTarget(name: "KeychainStoreTests", dependencies: ["KeychainStore"]),
         .testTarget(name: "SettingsStoreTests", dependencies: ["SettingsStore", "QuickPaste"]),
+        .testTarget(name: "APIKeyFlowTests", dependencies: ["SettingsStore", "TranscriptionProvider", "KeychainStore"]),
         .testTarget(name: "UsageStatsStoreTests", dependencies: ["UsageStatsStore", "TranscriptionProvider", "HistoryStore"]),
         .testTarget(name: "ErrorToastTests", dependencies: ["ErrorToast", "TranscriptionProvider"]),
         .testTarget(name: "LoginItemTests", dependencies: ["LoginItem"]),

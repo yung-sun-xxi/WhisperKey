@@ -819,15 +819,14 @@ private struct SettingsPaneStack<Content: View>: View {
 
 private struct TranscriptionSettingsPane: View {
     @ObservedObject var settings: SettingsStore
+    @StateObject private var apiKey: APIKeyInputController
     @State private var ownerWindow: NSWindow?
-    @State private var apiKeyDraft = ""
-    @State private var apiKeyValidationState = APIKeyValidationState.idle
-    @State private var apiKeyValidationTask: Task<Void, Never>?
-    @State private var apiKeyValidationNotice: APIKeyValidationNotice?
-    /// The draft and its validation must survive a tab switch, so the first-appearance
-    /// reset runs once per window rather than once per appearance.
-    @State private var hasPreparedAPIKeyInput = false
     @FocusState private var apiKeyFieldFocused: Bool
+
+    init(settings: SettingsStore) {
+        self.settings = settings
+        _apiKey = StateObject(wrappedValue: APIKeyInputController(settings: settings))
+    }
 
     var body: some View {
         SettingsPaneStack {
@@ -861,7 +860,7 @@ private struct TranscriptionSettingsPane: View {
                 ownerWindow = window
             }
         }
-        .alert(item: $apiKeyValidationNotice) { notice in
+        .alert(item: $apiKey.notice) { notice in
             Alert(
                 title: Text(notice.title),
                 message: Text(notice.message),
@@ -869,23 +868,18 @@ private struct TranscriptionSettingsPane: View {
             )
         }
         .onAppear {
-            guard !hasPreparedAPIKeyInput else { return }
-
-            hasPreparedAPIKeyInput = true
-            resetAPIKeyInput(resetState: true)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: SettingsWindowController.willCloseNotification)) { _ in
-            // Tied to the window going away rather than to the view disappearing: a tab
-            // switch takes this pane out of the window and must not cancel a validation.
-            apiKeyValidationTask?.cancel()
-            apiKeyValidationTask = nil
+            // The draft and its validation must survive a tab switch, so the
+            // first-appearance reset runs once per window rather than once per appearance.
+            apiKey.prepareIfNeeded()
         }
         .onChange(of: settings.provider) {
-            resetAPIKeyInput(resetState: true)
+            apiKey.providerDidChange()
         }
         .onChange(of: currentAPIKey) {
-            guard apiKeyValidationState != .checking else { return }
-            resetAPIKeyInput(resetState: false)
+            apiKey.storedKeyDidChange()
+        }
+        .onChange(of: apiKey.acceptedSaveCount) { _, _ in
+            clearAPIKeyFieldFocus()
         }
     }
 
@@ -912,40 +906,40 @@ private struct TranscriptionSettingsPane: View {
 
     @ViewBuilder private var apiKeyField: some View {
         HStack(spacing: 6) {
-            if let status = apiKeyValidationState.status {
+            if let status = apiKey.state.status {
                 APIKeyValidationBadge(status: status)
             }
 
             Button {
-                scheduleAPIKeyValidation(presentNotice: true, debounceNanoseconds: 0)
+                apiKey.validateAndSave(presentNotice: true)
             } label: {
                 Image(systemName: "checkmark.shield")
                     .font(.system(size: SettingsWindowLayout.settingsActionIconSize, weight: .semibold))
             }
             .buttonStyle(.borderless)
             .settingsControlFrame()
-            .foregroundStyle(apiKeyValidationState.validationIconColor)
-            .disabled(apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || apiKeyValidationState == .checking)
+            .foregroundStyle(apiKey.state.validationIconColor)
+            .disabled(!apiKey.canValidate)
             .help("Validate and save API key")
             .accessibilityLabel("Validate and save API key")
 
-            SecureField(apiKeyPlaceholder, text: $apiKeyDraft)
+            SecureField(apiKeyPlaceholder, text: $apiKey.draft)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 108)
                 .settingsControlFrame()
                 .focused($apiKeyFieldFocused)
                 .onSubmit {
-                    scheduleAPIKeyValidation(presentNotice: true, debounceNanoseconds: 0)
+                    apiKey.validateAndSave(presentNotice: true)
                 }
-                .onChange(of: apiKeyDraft) { _, _ in
-                    handleAPIKeyDraftChange()
+                .onChange(of: apiKey.draft) { _, _ in
+                    apiKey.draftDidChange()
                 }
 
             if !currentAPIKey.isEmpty {
                 Button(role: .destructive) {
-                    let provider = settings.provider
                     APIKeyDeletionConfirmation.present(from: ownerWindow) {
-                        clearAPIKey(for: provider)
+                        apiKey.deleteKey()
+                        clearAPIKeyFieldFocus()
                     }
                 } label: {
                     Image(systemName: "trash")
@@ -983,110 +977,11 @@ private struct TranscriptionSettingsPane: View {
         }
     }
 
-    private func handleAPIKeyDraftChange() {
-        apiKeyValidationTask?.cancel()
-        apiKeyValidationTask = nil
-        apiKeyValidationState = .idle
-    }
-
-    private func scheduleAPIKeyValidation(
-        presentNotice: Bool,
-        debounceNanoseconds: UInt64 = 700_000_000
-    ) {
-        apiKeyValidationTask?.cancel()
-
-        let provider = settings.provider
-        let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else {
-            apiKeyValidationState = .idle
-            return
-        }
-
-        apiKeyValidationTask = Task { @MainActor in
-            if debounceNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: debounceNanoseconds)
-            }
-            guard !Task.isCancelled,
-                  provider == settings.provider,
-                  key == apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-            else { return }
-
-            apiKeyValidationState = .checking
-            let result = await validateAPIKey(key, for: provider)
-
-            guard !Task.isCancelled,
-                  provider == settings.provider,
-                  key == apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-            else { return }
-
-            applyAPIKeyValidationResult(result, key: key, provider: provider, presentNotice: presentNotice)
-        }
-    }
-
-    private func validateAPIKey(_ key: String, for provider: TranscriptionProviderID) async -> APIKeyValidationResult {
-        switch provider {
-        case .openai:
-            return await OpenAIProvider.validateAPIKey(key)
-        case .groq:
-            return await GroqProvider.validateAPIKey(key)
-        }
-    }
-
-    private func applyAPIKeyValidationResult(
-        _ result: APIKeyValidationResult,
-        key: String,
-        provider: TranscriptionProviderID,
-        presentNotice: Bool
-    ) {
-        switch result {
-        case .accepted:
-            saveAPIKey(key, for: provider)
-            apiKeyValidationState = .accepted("API key saved")
-            clearAPIKeyFieldFocus()
-        case .rejected(let message):
-            apiKeyValidationState = .rejected(message)
-        case .unavailable(let message):
-            apiKeyValidationState = .unavailable(message)
-        }
-
-        guard presentNotice else { return }
-        apiKeyValidationNotice = APIKeyValidationNotice(result: result)
-    }
-
-    private func saveAPIKey(_ key: String, for provider: TranscriptionProviderID) {
-        switch provider {
-        case .openai:
-            settings.openAIAPIKey = key
-        case .groq:
-            settings.groqAPIKey = key
-        }
-    }
-
-    private func clearAPIKey(for provider: TranscriptionProviderID) {
-        apiKeyValidationTask?.cancel()
-        apiKeyValidationTask = nil
-        settings.deleteAPIKey(for: provider)
-        if provider == settings.provider {
-            apiKeyDraft = ""
-            apiKeyValidationState = .idle
-            clearAPIKeyFieldFocus()
-        }
-    }
-
     private func clearAPIKeyFieldFocus() {
         apiKeyFieldFocused = false
         DispatchQueue.main.async {
             let window = ownerWindow ?? SettingsWindowController.relatedWindow
             window?.makeFirstResponder(nil)
-        }
-    }
-
-    private func resetAPIKeyInput(resetState: Bool) {
-        apiKeyValidationTask?.cancel()
-        apiKeyValidationTask = nil
-        apiKeyDraft = ""
-        if resetState {
-            apiKeyValidationState = currentAPIKey.isEmpty ? .idle : .accepted("API key saved")
         }
     }
 }
@@ -1330,42 +1225,36 @@ private struct GeneralSettingsPane: View {
     }
 }
 
-private enum APIKeyValidationState: Equatable {
-    case idle
-    case checking
-    case accepted(String)
-    case rejected(String)
-    case unavailable(String)
+private struct APIKeyInputStatus {
+    let message: String
+    let systemImage: String?
+    let color: Color
+    let helpMessage: String?
+}
 
-    struct Status {
-        let message: String
-        let systemImage: String?
-        let color: Color
-        let helpMessage: String?
-    }
-
-    var status: Status? {
+private extension APIKeyInputState {
+    var status: APIKeyInputStatus? {
         switch self {
         case .idle:
             return nil
         case .checking:
-            return Status(
+            return APIKeyInputStatus(
                 message: "Checking",
                 systemImage: "clock",
                 color: .secondary,
                 helpMessage: "Checking API key"
             )
         case .accepted(let message):
-            return Status(message: message, systemImage: nil, color: .green, helpMessage: message)
+            return APIKeyInputStatus(message: message, systemImage: nil, color: .green, helpMessage: message)
         case .rejected(let message):
-            return Status(
+            return APIKeyInputStatus(
                 message: "Invalid key",
                 systemImage: "xmark.circle.fill",
                 color: .red,
                 helpMessage: message
             )
         case .unavailable(let message):
-            return Status(
+            return APIKeyInputStatus(
                 message: "Not verified",
                 systemImage: "exclamationmark.triangle.fill",
                 color: .orange,
@@ -1385,7 +1274,7 @@ private enum APIKeyValidationState: Equatable {
 }
 
 private struct APIKeyValidationBadge: View {
-    let status: APIKeyValidationState.Status
+    let status: APIKeyInputStatus
 
     var body: some View {
         content
@@ -1404,26 +1293,6 @@ private struct APIKeyValidationBadge: View {
             Label(status.message, systemImage: systemImage)
         } else {
             Text(status.message)
-        }
-    }
-}
-
-private struct APIKeyValidationNotice: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-
-    init(result: APIKeyValidationResult) {
-        switch result {
-        case .accepted:
-            self.title = "API key accepted"
-            self.message = "The API key was validated and saved"
-        case .rejected(let message):
-            self.title = "Invalid API key"
-            self.message = message
-        case .unavailable(let message):
-            self.title = "Could not verify API key"
-            self.message = message
         }
     }
 }

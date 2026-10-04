@@ -359,6 +359,27 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
+    /// The stored key for a provider, or "" when none is saved.
+    public func apiKey(for id: TranscriptionProviderID) -> String {
+        switch id {
+        case .openai:
+            return openAIAPIKey
+        case .groq:
+            return groqAPIKey
+        }
+    }
+
+    /// The one place a verified key becomes the stored key. The property write persists it
+    /// to the Keychain.
+    public func setAPIKey(_ key: String, for id: TranscriptionProviderID) {
+        switch id {
+        case .openai:
+            openAIAPIKey = key
+        case .groq:
+            groqAPIKey = key
+        }
+    }
+
     public func deleteAPIKey(for id: TranscriptionProviderID) {
         switch id {
         case .openai:

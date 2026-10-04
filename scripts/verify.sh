@@ -8,6 +8,9 @@
 #   scripts/verify.sh -t     package tests only
 #   scripts/verify.sh -c     clean the app's derived data first
 #
+# Arguments after a `--` go to `swift test`, e.g.
+#   scripts/verify.sh -t -- --filter APIKeyFlowTests
+#
 # This is the only place these commands live. README, CLAUDE.md and CI all call
 # this script rather than repeating them — see ~/PersonalProjects/AGENTS.md,
 # "One recipe, one home".
@@ -29,10 +32,12 @@ while getopts "cbth" opt; do
     c) DO_CLEAN=1 ;;
     b) DO_TEST=0 ;;
     t) DO_BUILD=0 ;;
-    h) sed -n '2,15p' "$0"; exit 0 ;;
+    h) sed -n '2,18p' "$0"; exit 0 ;;
     *) exit 2 ;;
   esac
 done
+shift $((OPTIND - 1))
+TEST_ARGS=("$@")
 
 mkdir -p "$DERIVED"
 PKG_LOG="$DERIVED/package.log"
@@ -54,7 +59,7 @@ fi
 
 if [ "$DO_TEST" = 1 ]; then
   START=$SECONDS
-  swift test >"$PKG_LOG" 2>&1
+  swift test ${TEST_ARGS[@]+"${TEST_ARGS[@]}"} >"$PKG_LOG" 2>&1
   STATUS=$?
   EXECUTED="$(grep -E "Executed [0-9]+ test" "$PKG_LOG" | tail -1)"
   echo "swift test  $((SECONDS - START))s — ${EXECUTED:-no test summary found}"
