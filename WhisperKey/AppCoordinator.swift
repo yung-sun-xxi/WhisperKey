@@ -377,11 +377,21 @@ final class AppCoordinator: ObservableObject {
                     return
                 }
 
-                let sink = recordingKeeper.begin(
+                let keeperSink = recordingKeeper.begin(
                     recordingID,
                     sampleRate: sampleRate,
                     channelCount: channelCount,
                     details: recordingDetails
+                )
+                // Always a sink: the silence warning watches the audio even when history
+                // keeps nothing (#236).
+                let sink = DigitalSilenceWarning.sink(
+                    sampleRate: sampleRate,
+                    channelCount: channelCount,
+                    downstream: keeperSink,
+                    onSilence: {
+                        Task { @MainActor in self.warnAboutSilentInput(recordingID: recordingID) }
+                    }
                 )
                 try await recorder.start(sink: sink)
                 let engineStartedAtNanos = DispatchTime.now().uptimeNanoseconds
@@ -1516,6 +1526,32 @@ final class AppCoordinator: ObservableObject {
             content: ToastContent(message: notice.message, action: .none, style: .warning, lifetime: .transient),
             onAction: {}
         )
+    }
+
+    /// The input has delivered only exact zeros for the first 3 s of this recording (#236).
+    /// Warns once and leaves the recording running: the user decides. A recording that has
+    /// since stopped, been cancelled or been replaced gets nothing.
+    private func warnAboutSilentInput(recordingID: UUID) {
+        guard !isExiting, activeRecordingID == recordingID, state == .recording else { return }
+        let snapshot = recorder.diagnosticsSnapshot()
+        let deviceName = snapshot.inputDeviceName
+        let hasDeviceName = !(deviceName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        log.notice("recording input delivers only zeros recordingID=\(recordingID.uuidString, privacy: .public) hasDeviceName=\(hasDeviceName, privacy: .public)")
+        appendRecordingDiagnostic(
+            "recording_input_digital_silence",
+            recordingID: recordingID,
+            recorderSnapshot: snapshot
+        )
+        toastPresenter.show(
+            content: ToastContent(
+                message: DigitalSilenceWarning.message(deviceName: deviceName),
+                action: .none,
+                style: .warning,
+                lifetime: .transient
+            ),
+            onAction: {}
+        )
+        playSound(.error)
     }
 
     private func playSound(_ event: SoundPlayer.Event) {
