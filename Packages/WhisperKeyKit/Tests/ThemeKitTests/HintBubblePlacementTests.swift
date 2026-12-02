@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 @testable import ThemeKit
@@ -42,5 +43,34 @@ final class HintBubblePlacementTests: XCTestCase {
     /// No screen known: the plain offset from the pointer.
     func testWithoutAScreenItIsThePlainOffset() {
         XCTAssertEqual(origin(CGPoint(x: 5000, y: -100), screen: nil), CGPoint(x: 5004, y: -156))
+    }
+
+    /// The bubble keeps the frame it opened with (#238). The hosting controller's default
+    /// sizing options grew the panel after it was shown (75 x 26 became 75 x 152) with
+    /// the top edge kept, and the card, centred in the taller panel, landed below the
+    /// pointer by half the growth.
+    func testTheBubbleKeepsTheFrameItOpenedWith() throws {
+        let parent = NSWindow(
+            contentRect: NSRect(x: 200, y: 200, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        parent.isReleasedWhenClosed = false
+        let anchor = NSView(frame: NSRect(x: 20, y: 20, width: 16, height: 16))
+        parent.contentView?.addSubview(anchor)
+        parent.orderFront(nil)
+        defer {
+            ThemedHintBubbleWindow.shared.hide()
+            parent.close()
+        }
+
+        let hint = String(repeating: "A hint long enough to wrap onto several lines. ", count: 6)
+        ThemedHintBubbleWindow.shared.show(AttributedString(hint), tokens: .midnight, under: anchor)
+        let opened = try XCTUnwrap(ThemedHintBubbleWindow.shared.panel).frame
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertEqual(ThemedHintBubbleWindow.shared.panel?.frame, opened)
     }
 }

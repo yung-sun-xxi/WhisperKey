@@ -102,7 +102,8 @@ private struct ThemedHintAnchorView: NSViewRepresentable {
 final class ThemedHintBubbleWindow {
     static let shared = ThemedHintBubbleWindow()
 
-    private var panel: NSPanel?
+    /// The open bubble's window; read by the tests.
+    private(set) var panel: NSPanel?
     private var host: NSHostingController<AnyView>?
 
     /// `anchor` names the window the bubble belongs to; the pointer places it.
@@ -113,6 +114,11 @@ final class ThemedHintBubbleWindow {
         let host = NSHostingController(rootView: AnyView(
             ThemedHintBubble(text).environment(\.themeTokens, tokens)
         ))
+        // The panel's frame is set from `sizeThatFits` below. With the default sizing
+        // options the controller resized the panel after it was shown (75 x 26 grew to
+        // 75 x 152, top edge kept), and the card, centred in the taller panel, landed
+        // below the pointer (#238).
+        host.sizingOptions = []
         let proposal = CGSize(width: tokens.hint.bubbleMaxWidth, height: .greatestFiniteMagnitude)
         let size = host.sizeThatFits(in: proposal)
         let pointer = NSEvent.mouseLocation
