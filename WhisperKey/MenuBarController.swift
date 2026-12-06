@@ -362,43 +362,14 @@ final class MenuBarController: NSObject {
 
     private static func makeMenuBarImage() -> NSImage? {
         guard let glyph = NSImage(named: "MenuBarIcon") else { return nil }
+        let image = MenuBarIcon.template(from: glyph, height: statusIconHeight)
         #if DEBUG
-        // Temporary (#240): the owner picks the icon live from three variants, set with
-        // `defaults write yung-sun-xxi.WhisperKey.dev WKMenuBarIconVariant <name>` and a
-        // relaunch. Removed before merge together with this switch.
-        switch UserDefaults.standard.string(forKey: "WKMenuBarIconVariant") {
-        case "small":
-            return DevBuildMarker.markedMenuBarImage(MenuBarIcon.template(from: glyph, height: 14))
-        case "paper":
-            return markedPaperImage(MenuBarIcon.paper(from: glyph, height: statusIconHeight))
-        default:
-            return DevBuildMarker.markedMenuBarImage(MenuBarIcon.template(from: glyph, height: statusIconHeight))
-        }
+        // The dev app carries a D beside the icon, drawn into the image itself (#149).
+        return DevBuildMarker.markedMenuBarImage(image)
         #else
-        return MenuBarIcon.template(from: glyph, height: statusIconHeight)
+        return image
         #endif
     }
-
-    #if DEBUG
-    /// Temporary (#240): the Paper variant keeps its colours, so it cannot be a template
-    /// and the D is drawn in the label colour instead, resolved for the bar it is drawn on.
-    private static func markedPaperImage(_ base: NSImage) -> NSImage {
-        let letter = MenuBarIcon.tinted(
-            DevBuildMarker.markedMenuBarImage(NSImage(size: base.size)),
-            with: .labelColor
-        )
-        let image = NSImage(size: letter.size, flipped: false) { rect in
-            letter.draw(in: rect)
-            base.draw(in: NSRect(
-                origin: NSPoint(x: 0, y: ((rect.height - base.size.height) / 2).rounded()),
-                size: base.size
-            ))
-            return true
-        }
-        image.isTemplate = false
-        return image
-    }
-    #endif
 
     /// Puts the spinner into the slot the button reserved for the invisible title,
     /// which `.imageTrailing` lays out left of the icon.

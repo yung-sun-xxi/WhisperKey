@@ -55,7 +55,7 @@ let package = Package(
         // Marks the Debug build (WhisperKey Dev) with a D. The whole module is compiled
         // only under DEBUG, so a Release build carries none of it (#149).
         .target(name: "DevBuildMarker"),
-        // The menu bar waveform sized by height, and its two-colour Paper form (#240).
+        // The menu bar waveform, sized by its height (#240).
         .target(name: "MenuBarIcon"),
         // Appends through the real stores from a separate process, so a test can run two
         // copies at once and prove the file lock holds across processes (#140).
