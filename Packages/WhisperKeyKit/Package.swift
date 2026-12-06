@@ -25,6 +25,7 @@ let package = Package(
         .library(name: "ThemeKit", targets: ["ThemeKit"]),
         .library(name: "PermissionControl", targets: ["PermissionControl"]),
         .library(name: "RecordingRecovery", targets: ["RecordingRecovery"]),
+        .library(name: "MenuBarIcon", targets: ["MenuBarIcon"]),
     ],
     targets: [
         .target(name: "HotkeyEngine"),
@@ -54,6 +55,8 @@ let package = Package(
         // Marks the Debug build (WhisperKey Dev) with a D. The whole module is compiled
         // only under DEBUG, so a Release build carries none of it (#149).
         .target(name: "DevBuildMarker"),
+        // The menu bar waveform sized by height, and its two-colour Paper form (#240).
+        .target(name: "MenuBarIcon"),
         // Appends through the real stores from a separate process, so a test can run two
         // copies at once and prove the file lock holds across processes (#140).
         .executableTarget(
@@ -81,6 +84,7 @@ let package = Package(
                 "ThemeKit",
                 "PermissionControl",
                 "RecordingRecovery",
+                "MenuBarIcon",
             ]
         ),
 
@@ -100,6 +104,7 @@ let package = Package(
         .testTarget(name: "LoginItemTests", dependencies: ["LoginItem"]),
         .testTarget(name: "SingleInstanceTests", dependencies: ["SingleInstance"]),
         .testTarget(name: "DevBuildMarkerTests", dependencies: ["DevBuildMarker"]),
+        .testTarget(name: "MenuBarIconTests", dependencies: ["MenuBarIcon"]),
         .testTarget(name: "PermissionControlTests", dependencies: ["PermissionControl"]),
         .testTarget(
             name: "RecordingRecoveryTests",
