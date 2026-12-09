@@ -5,6 +5,7 @@ import os
 import HotkeyEngine
 import AudioRecorder
 import AudioEncoder
+import LogPrivacy
 import SettingsStore
 import TranscriptionProvider
 import PasteEngine
@@ -94,7 +95,7 @@ private enum RecordingDiagnosticsFile {
                 try line.write(to: url, options: [.atomic])
             }
         } catch {
-            logger.error("recording diagnostics append failed: \(String(describing: error), privacy: .public)")
+            logger.error("recording diagnostics append failed: \(LogSafe.name(of: error), privacy: .public)")
         }
     }
 
@@ -458,7 +459,7 @@ final class AppCoordinator: ObservableObject {
                     finishCanceledRecording(recordingID: recordingID)
                     return
                 }
-                log.error("recorder.start failed: \(String(describing: error), privacy: .public)")
+                log.error("recorder.start failed: \(LogSafe.name(of: error), privacy: .public)")
                 await MainActor.run {
                     self.appleMusic.recordingDidEnd()
                     stopRecordingTimer()
@@ -709,7 +710,7 @@ final class AppCoordinator: ObservableObject {
             try Task.checkCancellation()
         } catch {
             guard isCurrentProcessing(operationID), !Task.isCancelled else { return }
-            log.error("encode failed operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(buffer.duration, privacy: .public) pcmBytes=\(buffer.samples.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(String(describing: error), privacy: .public)")
+            log.error("encode failed operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(buffer.duration, privacy: .public) pcmBytes=\(buffer.samples.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             saveCapturedRecordingAwaitingHistory(reason: "audio encoding failure")
             self.lastTranscriptionRequest = nil
@@ -890,19 +891,19 @@ final class AppCoordinator: ObservableObject {
             log.info("processing task cancelled operationID=\(operationID.uuidString, privacy: .public) phase=\(self.activeProcessingPhase?.rawValue ?? "none", privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(audioDuration, privacy: .public) bytes=\(encoded.data.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public)")
         } catch let error as TranscriptionError {
             guard isCurrentProcessing(operationID) else {
-                log.info("provider error ignored for stale operationID=\(operationID.uuidString, privacy: .public) error=\(String(describing: error), privacy: .public)")
+                log.info("provider error ignored for stale operationID=\(operationID.uuidString, privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
                 return
             }
-            log.error("provider error operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(audioDuration, privacy: .public) bytes=\(encoded.data.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(String(describing: error), privacy: .public)")
+            log.error("provider error operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(audioDuration, privacy: .public) bytes=\(encoded.data.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
             let message = error.errorDescription ?? "Transcription failed."
             settings.recordTranscriptionFailure(error.category, provider: providerID, apiKey: apiKey)
             handleTranscriptionFailure(operationID: operationID, reason: .transcription(error.category), message: message)
         } catch {
             guard isCurrentProcessing(operationID) else {
-                log.info("provider error ignored for stale operationID=\(operationID.uuidString, privacy: .public) error=\(String(describing: error), privacy: .public)")
+                log.info("provider error ignored for stale operationID=\(operationID.uuidString, privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
                 return
             }
-            log.error("provider error operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(audioDuration, privacy: .public) bytes=\(encoded.data.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(String(describing: error), privacy: .public)")
+            log.error("provider error operationID=\(operationID.uuidString, privacy: .public) provider=\(self.settings.provider.rawValue, privacy: .public) model=\(self.currentTranscriptionModelID, privacy: .public) audioDuration=\(audioDuration, privacy: .public) bytes=\(encoded.data.count, privacy: .public) elapsed=\(self.processingElapsed(), privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             handleTranscriptionFailure(operationID: operationID, reason: .transcription(.unknown), message: message)
         }
@@ -1392,7 +1393,7 @@ final class AppCoordinator: ObservableObject {
                 log.error("recording could not be saved to history after \(reason, privacy: .public) recordingID=\(recordingID?.uuidString ?? "nil", privacy: .public)")
             }
         } catch {
-            log.error("recording could not be encoded for history after \(reason, privacy: .public) recordingID=\(recordingID?.uuidString ?? "nil", privacy: .public) error=\(String(describing: error), privacy: .public)")
+            log.error("recording could not be encoded for history after \(reason, privacy: .public) recordingID=\(recordingID?.uuidString ?? "nil", privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)")
         }
     }
 

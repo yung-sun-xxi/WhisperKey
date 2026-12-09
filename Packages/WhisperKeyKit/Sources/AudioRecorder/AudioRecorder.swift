@@ -1,5 +1,6 @@
 import Foundation
 import os
+import LogPrivacy
 @preconcurrency import AVFoundation
 @preconcurrency import CoreAudio
 
@@ -376,7 +377,7 @@ final class CapturePipeline: @unchecked Sendable {
         } catch {
             diagnostics.recordConverterFailure(appendNanos: audioRecorderNowNanos() - startedAtNanos)
             recorderLog.error(
-                "append: captureID=\(self.captureID, privacy: .public) tapBufferID=\(tapBufferID, privacy: .public) no converter for \(String(describing: buffer.format), privacy: .public): \(String(describing: error), privacy: .public)"
+                "append: captureID=\(self.captureID, privacy: .public) tapBufferID=\(tapBufferID, privacy: .public) no converter for \(String(describing: buffer.format), privacy: .public): \(LogSafe.name(of: error), privacy: .public)"
             )
             return
         }
@@ -415,7 +416,7 @@ final class CapturePipeline: @unchecked Sendable {
             let appendNanos = audioRecorderNowNanos() - startedAtNanos
             diagnostics.recordConverterFailure(appendNanos: appendNanos)
             recorderLog.error(
-                "append: captureID=\(self.captureID, privacy: .public) tapBufferID=\(tapBufferID, privacy: .public) converter failed status=\(status.rawValue, privacy: .public) error=\(error?.localizedDescription ?? "nil", privacy: .public)"
+                "append: captureID=\(self.captureID, privacy: .public) tapBufferID=\(tapBufferID, privacy: .public) converter failed status=\(status.rawValue, privacy: .public) error=\(LogSafe.name(of: error), privacy: .public)"
             )
             return
         }
@@ -1508,7 +1509,7 @@ final class CaptureEngineHost: CaptureEngineHosting, @unchecked Sendable {
                 // A half-built engine is not reused: `begin` reports the host
                 // stale and the recorder builds a fresh one.
                 warmFailure = String(describing: error)
-                recorderLog.error("prewarm: hostID=\(self.hostID, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+                recorderLog.error("prewarm: hostID=\(self.hostID, privacy: .public) failed: \(LogSafe.name(of: error), privacy: .public)")
             }
         }
     }
@@ -1904,7 +1905,7 @@ final class CaptureEngineHost: CaptureEngineHosting, @unchecked Sendable {
                 diagnostics: diagnostics
             )
         } catch {
-            recorderLog.error("beginCapture: captureID=\(captureID, privacy: .public) pipeline init failed: \(String(describing: error), privacy: .public)")
+            recorderLog.error("beginCapture: captureID=\(captureID, privacy: .public) pipeline init failed: \(LogSafe.name(of: error), privacy: .public)")
             throw error
         }
         if pipeline.isDownmixing {
@@ -1917,7 +1918,7 @@ final class CaptureEngineHost: CaptureEngineHosting, @unchecked Sendable {
             try engine.start()
         } catch {
             teardown()
-            recorderLog.error("beginCapture: captureID=\(captureID, privacy: .public) engine.start failed: \(error.localizedDescription, privacy: .public)")
+            recorderLog.error("beginCapture: captureID=\(captureID, privacy: .public) engine.start failed: \(LogSafe.name(of: error), privacy: .public)")
             throw AudioRecorderError.engineFailedToStart(error.localizedDescription)
         }
 
@@ -1956,7 +1957,7 @@ final class CaptureEngineHost: CaptureEngineHosting, @unchecked Sendable {
             try engine.start()
         } catch {
             teardown()
-            recorderLog.error("deviceSwitch: captureID=\(captureID, privacy: .public) hostID=\(self.hostID, privacy: .public) engine.start failed: \(error.localizedDescription, privacy: .public)")
+            recorderLog.error("deviceSwitch: captureID=\(captureID, privacy: .public) hostID=\(self.hostID, privacy: .public) engine.start failed: \(LogSafe.name(of: error), privacy: .public)")
             throw AudioRecorderError.engineFailedToStart(error.localizedDescription)
         }
         recorderLog.notice(
@@ -2449,7 +2450,7 @@ public actor AudioRecorder {
                 diagnostics.recordDeviceSwitchFailure()
             }
             recorderLog.error(
-                "deviceSwitch: captureID=\(captureID, privacy: .public) switch to hostID=\(newHost.hostID, privacy: .public) failed: \(String(describing: failure), privacy: .public); the audio captured so far is kept"
+                "deviceSwitch: captureID=\(captureID, privacy: .public) switch to hostID=\(newHost.hostID, privacy: .public) failed: \(LogSafe.name(of: failure), privacy: .public); the audio captured so far is kept"
             )
         }
     }

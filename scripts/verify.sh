@@ -3,10 +3,13 @@
 # Build and test WhisperKey (macOS), and print what ran.
 #
 # Usage:
-#   scripts/verify.sh        package build + package tests + app build + bundle check
-#   scripts/verify.sh -b     builds and bundle check only, no tests
-#   scripts/verify.sh -t     package tests only
+#   scripts/verify.sh        log privacy check + package build + package tests + app build + bundle check
+#   scripts/verify.sh -b     log privacy check + builds and bundle check only, no tests
+#   scripts/verify.sh -t     log privacy check + package tests only
 #   scripts/verify.sh -c     clean the app's derived data first
+#
+# Every mode first runs scripts/log-privacy-check.py, which fails on a log line
+# that puts an error's text or the user's text at `privacy: .public` (#246).
 #
 # Every mode takes a machine-wide build slot before it compiles anything
 # (agent-tooling's bin/build-slot.sh) and releases it on exit. Exit 2: no free
@@ -40,7 +43,7 @@ while getopts "cbth" opt; do
     c) DO_CLEAN=1 ;;
     b) DO_TEST=0 ;;
     t) DO_BUILD=0 ;;
-    h) sed -n '2,21p' "$0"; exit 0 ;;
+    h) sed -n '2,24p' "$0"; exit 0 ;;
     *) exit 2 ;;
   esac
 done
@@ -50,6 +53,14 @@ PKG_LOG="$DERIVED/package.log"
 APP_LOG="$DERIVED/app.log"
 
 echo "----------------------------------------------------------------"
+
+# --- log privacy -------------------------------------------------------------
+# Reads the sources, compiles nothing, so it runs before the build slot is
+# taken and in every mode.
+if ! python3 -B scripts/log-privacy-check.py "$REPO"; then
+  echo "LOG PRIVACY FAILED: a log line above puts an error's text or the user's text at privacy: .public (use LogSafe.name(of:))"
+  exit 1
+fi
 
 # --- build slot --------------------------------------------------------------
 # At most two heavy builds run on this Mac at once (agent-tooling's

@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import CoreGraphics
 import HotkeyEngine
+import LogPrivacy
 import PermissionControl
 import QuickPaste
 import SettingsStore
@@ -90,7 +91,7 @@ extension AppCoordinator {
             }
             return nil
         case .failure(let error):
-            Self.permissionLog.error("revoke \(kind.tccService, privacy: .public) failed: \(error.userMessage, privacy: .public)")
+            Self.permissionLog.error("revoke \(kind.tccService, privacy: .public) failed: \(LogSafe.name(of: error), privacy: .public)")
             return error
         }
     }
@@ -109,7 +110,7 @@ extension AppCoordinator {
         do {
             try process.run()
         } catch {
-            Self.permissionLog.error("restart helper failed to start: \(error.localizedDescription, privacy: .public)")
+            Self.permissionLog.error("restart helper failed to start: \(LogSafe.name(of: error), privacy: .public)")
             return
         }
         Self.permissionLog.notice("restarting after a revoke")

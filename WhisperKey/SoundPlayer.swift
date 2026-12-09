@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import os
+import LogPrivacy
 
 @MainActor
 final class SoundPlayer {
@@ -51,7 +52,7 @@ final class SoundPlayer {
             player.prepareToPlay()
             return player
         } catch {
-            log.error("failed to load \(event.rawValue, privacy: .public).aif: \(String(describing: error), privacy: .public)")
+            log.error("failed to load \(event.rawValue, privacy: .public).aif: \(LogSafe.name(of: error), privacy: .public)")
             return nil
         }
     }
