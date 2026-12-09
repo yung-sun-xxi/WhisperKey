@@ -11,3 +11,4 @@
 @_exported import ErrorToast
 @_exported import LoginItem
 @_exported import SingleInstance
+@_exported import LogPrivacy

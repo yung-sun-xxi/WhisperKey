@@ -26,10 +26,14 @@ let package = Package(
         .library(name: "PermissionControl", targets: ["PermissionControl"]),
         .library(name: "RecordingRecovery", targets: ["RecordingRecovery"]),
         .library(name: "MenuBarIcon", targets: ["MenuBarIcon"]),
+        .library(name: "LogPrivacy", targets: ["LogPrivacy"]),
     ],
     targets: [
         .target(name: "HotkeyEngine"),
-        .target(name: "AudioRecorder"),
+        // What a public log line may say about an error: its type and case, or its
+        // domain and code, never its text (#246).
+        .target(name: "LogPrivacy"),
+        .target(name: "AudioRecorder", dependencies: ["LogPrivacy"]),
         .target(name: "AudioEncoder", dependencies: ["AudioRecorder"]),
         .target(name: "TranscriptionProvider", dependencies: ["AudioEncoder"]),
         .target(name: "PasteEngine", dependencies: ["ClipboardHistoryStore"]),
@@ -85,6 +89,7 @@ let package = Package(
                 "PermissionControl",
                 "RecordingRecovery",
                 "MenuBarIcon",
+                "LogPrivacy",
             ]
         ),
 
@@ -105,6 +110,7 @@ let package = Package(
         .testTarget(name: "SingleInstanceTests", dependencies: ["SingleInstance"]),
         .testTarget(name: "DevBuildMarkerTests", dependencies: ["DevBuildMarker"]),
         .testTarget(name: "MenuBarIconTests", dependencies: ["MenuBarIcon"]),
+        .testTarget(name: "LogPrivacyTests", dependencies: ["LogPrivacy"]),
         .testTarget(name: "PermissionControlTests", dependencies: ["PermissionControl"]),
         .testTarget(
             name: "RecordingRecoveryTests",

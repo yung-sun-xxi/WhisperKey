@@ -98,7 +98,7 @@ public final class RecoveryFile: @unchecked Sendable {
         do {
             try RecoveryFolder.prepare(url.deletingLastPathComponent())
         } catch {
-            return stop("folder could not be prepared", error: Int32(truncatingIfNeeded: (error as NSError).code))
+            return stop("folder could not be prepared", errnoValue: Int32(truncatingIfNeeded: (error as NSError).code))
         }
         for attempt in 1...Self.openAttempts {
             lock.lock()
@@ -119,7 +119,7 @@ public final class RecoveryFile: @unchecked Sendable {
             // A launching app locked the new file between its creation and its lock, found
             // it empty and is deleting it: try again.
             guard failure == EWOULDBLOCK || failure == EEXIST, attempt < Self.openAttempts else {
-                return stop("file could not be created", error: failure)
+                return stop("file could not be created", errnoValue: failure)
             }
             usleep(Self.openRetryDelay)
         }
@@ -144,7 +144,7 @@ public final class RecoveryFile: @unchecked Sendable {
             }
             return true
         }
-        if !written { stop("write failed", error: failure) }
+        if !written { stop("write failed", errnoValue: failure) }
         return written
     }
 
@@ -152,14 +152,14 @@ public final class RecoveryFile: @unchecked Sendable {
         let now = DispatchTime.now().uptimeNanoseconds
         guard now &- lastSyncNanos >= syncIntervalNanos else { return }
         lastSyncNanos = now
-        if !io.syncToDevice(descriptor) { stop("sync failed", error: errno) }
+        if !io.syncToDevice(descriptor) { stop("sync failed", errnoValue: errno) }
     }
 
     /// The file stays open: its lock still says whose recording this is.
-    private func stop(_ what: String, error: Int32) {
+    private func stop(_ what: String, errnoValue: Int32) {
         guard !isStopped else { return }
         isStopped = true
-        recoveryLog.error("recovery \(what, privacy: .public), errno=\(error, privacy: .public); the recording goes on without it")
+        recoveryLog.error("recovery \(what, privacy: .public), errno=\(errnoValue, privacy: .public); the recording goes on without it")
     }
 
     private func finish() {
