@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="WhisperKey" width="100%">
+  <img src="docs/banner-paper.png" alt="WhisperKey" width="100%">
 </p>
 
 <p align="center">
