@@ -40,7 +40,19 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="WhisperKey settings: General, Recording, Transcription and Quick paste" width="100%">
+  <img src="docs/screenshots/settings-general.png" alt="WhisperKey settings: General" width="520">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/settings-recording.png" alt="WhisperKey settings: Recording" width="520">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/settings-transcription.png" alt="WhisperKey settings: Transcription" width="520">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/settings-quick-paste.png" alt="WhisperKey settings: Quick paste" width="520">
 </p>
 
 ## Requirements
