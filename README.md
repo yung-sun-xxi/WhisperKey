@@ -1,8 +1,22 @@
 <p align="center">
-  <img src="docs/banner.png" alt="WhisperKey" width="100%">
+  <img src="docs/icon.png" alt="WhisperKey icon" width="128">
 </p>
 
-# WhisperKey
+<h1 align="center">WhisperKey</h1>
+
+<p align="center">
+  Push-to-talk dictation in the macOS menu bar.<br>
+  Hold a key, speak, and the text lands where your cursor is.
+</p>
+
+<p align="center">
+  <a href="https://github.com/yung-sun-xxi/WhisperKey/releases/latest"><b>Download the latest release</b></a>
+  &nbsp;·&nbsp; OpenAI or Groq API key &nbsp;·&nbsp; MIT License
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/history.png" alt="WhisperKey history window" width="560">
+</p>
 
 WhisperKey is a native macOS menu bar app for push-to-talk dictation. Press a
 configurable hotkey, speak, and send the transcript to the clipboard and, when
@@ -24,6 +38,14 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 - Optional quick-paste popup: hold a key to pick from recent clipboard entries — with the pointer or with the up and down arrows — and paste without leaving the field. Off by default.
 - Local usage counters by provider and model.
 - Optional sound effects and launch-at-login support.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/quick-paste.png" alt="Quick-paste popup with recent clipboard entries" width="328">
+  &nbsp;
+  <img src="docs/screenshots/settings.png" alt="Transcription settings: provider, model, API key and language" width="520">
+</p>
 
 ## Requirements
 
