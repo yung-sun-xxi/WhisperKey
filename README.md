@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/icon.png" alt="WhisperKey icon" width="128">
+  <img src="docs/banner.png" alt="WhisperKey" width="100%">
 </p>
-
-<h1 align="center">WhisperKey</h1>
 
 <p align="center">
   Push-to-talk dictation in the macOS menu bar.<br>
