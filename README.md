@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/history.png" alt="WhisperKey history window" width="560">
+  <img src="docs/screenshots/popover.png" alt="WhisperKey menu bar popover" width="320">
 </p>
 
 WhisperKey is a native macOS menu bar app for push-to-talk dictation. Press a
@@ -40,9 +40,7 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/quick-paste.png" alt="Quick-paste popup with recent clipboard entries" width="328">
-  &nbsp;
-  <img src="docs/screenshots/settings.png" alt="Transcription settings: provider, model, API key and language" width="520">
+  <img src="docs/screenshots/settings.png" alt="WhisperKey settings: General, Recording, Transcription and Quick paste" width="100%">
 </p>
 
 ## Requirements
