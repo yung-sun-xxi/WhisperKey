@@ -22,7 +22,9 @@ concurrency:
 jobs:
   test:
     runs-on: [self-hosted, macOS, whisperkey]
-    timeout-minutes: 20
+    # Up to 185 minutes waiting for a build slot and 20 for the run (each step's
+    # own timeout), plus 10 for checkout and cleanup.
+    timeout-minutes: 215
 
     steps:
       # The runner's work folder is fixed, so the build cache that
@@ -45,9 +47,32 @@ jobs:
           fi
           git clean -ffdx -e /build/verify/ -e /.build/
 
+      # At most two heavy builds run on this Mac at once (agent-tooling's
+      # build-slot.sh, claude/rules/swift-xcode.md item 12). Nobody watches CI,
+      # so it waits here up to 3 hours, and the wait does not eat into the time
+      # of the run; verify.sh's own acquire then finds the slot held by this
+      # repository and returns at once.
+      # `exec`: a cancel signals this step's process only, and build-slot.sh
+      # itself has to get it to leave the line at once.
+      - name: Wait for a build slot
+        shell: bash
+        timeout-minutes: 185
+        run: exec "$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh" acquire --wait 180 "verify WhisperKey"
+
+      # Measured over 40 runs up to 2026-12-20: 6.5 minutes at most, usually 1 to
+      # 3. 20 leaves room for an empty cache and a loaded Mac, and stays under
+      # the 60 minutes after which build-slot.sh drops a record as stale.
       - name: Build and test
         shell: bash
+        timeout-minutes: 20
         run: scripts/verify.sh
+
+      # verify.sh releases the slot when it ends. This covers the paths it never
+      # reaches: a cancel, a timeout, a step that failed before it.
+      - name: Release the build slot
+        if: always()
+        shell: bash
+        run: '"$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh" release'
 
       # How much of the app was recompiled: the whole app from an empty cache.
       - name: Compiled app files
