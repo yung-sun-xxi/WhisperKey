@@ -11,11 +11,18 @@ scripts/verify.sh
 ```
 
 A log privacy check (`scripts/log-privacy-check.py`: no error text or user text at
-`privacy: .public`; log errors by `LogSafe.name(of:)`), package build, package tests,
-the macOS app build and a check that the built app carries no docs (`bundle-check.sh`): about **20 seconds**
-incrementally and **a minute** from clean, 1034 tests. `-t` runs the package
-tests alone, `-b` skips them, `-c` cleans the app's derived data first. CI runs this same script, so a green run here is the
+`privacy: .public`; log errors by `LogSafe.name(of:)`), the macOS app build in Release
+(unsigned, arm64 only, nothing installed: a debug-only type used without `#if DEBUG`
+fails here; log in `build/verify/release.log`), package build, package tests (1043),
+the app build in Debug and a check that the built Debug app carries no docs
+(`bundle-check.sh`). `-t` runs the package tests alone, `-b` skips them, `-c` cleans
+the app's derived data first. CI runs this same script, so a green run here is the
 same check the pull request gets.
+
+Measured 2026-12-24 on a Mac with other builds waiting in line: `-c -b` (app derived
+data cleared, package cache warm) spent 92 s on the Release build and 26 s on the
+Debug one; `-b` after a change in ThemeKit, 49 s and 10 s; the tests of `-t` took
+93 s at a load average over 100. The full run was not timed.
 
 Fast loop: `scripts/verify.sh -t` (the package tests alone, no app build); `scripts/verify.sh` runs once at the end.
 
