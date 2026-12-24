@@ -75,12 +75,13 @@ if ! python3 -B scripts/log-privacy-check.py "$REPO"; then
 fi
 
 # --- build slot --------------------------------------------------------------
-# At most two heavy builds run on this Mac at once (agent-tooling's
-# build-slot.sh, claude/rules/swift-xcode.md item 12). Every mode compiles, so
-# the slot is taken before the first compile and held through the last. One EXIT
-# trap releases it on every exit path, a failed build included. Locally never wait: on a busy Mac exit at once, so the caller waits
-# in the background where the owner can see it. CI has nobody to wait for it
-# and waits here. Required, not optional, like bundle-check.sh below.
+# One heavy build runs on this Mac at a time (agent-tooling's build-slot.sh,
+# claude/rules/swift-xcode.md item 12). Every mode compiles, so the slot is taken
+# before the first compile and held through the last. One EXIT trap releases it
+# on every exit path, a failed build included. Locally never wait: on a busy Mac
+# exit at once, so the caller waits in the background where the owner can see
+# it. CI has nobody to wait for it and waits here. Required, not optional, like
+# bundle-check.sh below.
 BUILD_SLOT="$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh"
 BUILD_SLOT_HELD=0
 release_build_slot() {
@@ -159,8 +160,19 @@ if [ "$DO_BUILD" = 1 ]; then
 fi
 
 if [ "$DO_TEST" = 1 ]; then
+  # A hung test is killed with its whole process tree (claude/rules/swift-xcode.md
+  # item 10): an `xctest` left looping can eat the Mac's memory. The tests take
+  # one to two minutes; the limit leaves room for a cold package build and stays
+  # inside CI's 20 minutes for the whole script. NSUnbufferedIO: without it the
+  # log of a killed run stops mid-line, before the test that hung.
+  TEST_DEADLINE=600
+  RUN_WITH_DEADLINE="$HOME/PersonalProjects/agent-tooling/bin/run-with-deadline.sh"
+  if [ ! -x "$RUN_WITH_DEADLINE" ]; then
+    echo "DEADLINE SCRIPT MISSING — $RUN_WITH_DEADLINE is required"
+    exit 1
+  fi
   START=$SECONDS
-  swift test "${PACKAGE[@]}" >"$PKG_LOG" 2>&1
+  "$RUN_WITH_DEADLINE" "$TEST_DEADLINE" -- env NSUnbufferedIO=YES swift test "${PACKAGE[@]}" >"$PKG_LOG" 2>&1
   STATUS=$?
   # Each test bundle prints its own "Executed N tests" total under its
   # "Test Suite 'X.xctest'" line; the last one alone is a single bundle's
@@ -176,6 +188,14 @@ if [ "$DO_TEST" = 1 ]; then
     END { if (bundles) printf "%d tests, %d failures, %d bundles", tests, failures, bundles }
   ' "$PKG_LOG")"
   echo "swift test  $((SECONDS - START))s — ${EXECUTED:-no test summary found}"
+  # The wrapper's own line: what it killed, and why.
+  grep -oE "run-with-deadline: .*" "$PKG_LOG"
+  if [ "$STATUS" = 124 ]; then
+    echo "TESTS HUNG: stopped after ${TEST_DEADLINE}s. Last test started:"
+    grep -E "Test Case .* started" "$PKG_LOG" | tail -1
+    echo "(full log: $PKG_LOG)"
+    exit 1
+  fi
   if [ "$STATUS" != 0 ]; then
     echo "FAILURES:"
     grep -E "error:|failed" "$PKG_LOG" | sort -u | head -40
