@@ -22,7 +22,8 @@ same check the pull request gets.
 Measured 2026-12-24 on a Mac with other builds waiting in line: `-c -b` (app derived
 data cleared, package cache warm) spent 92 s on the Release build and 26 s on the
 Debug one; `-b` after a change in ThemeKit, 49 s and 10 s; the tests of `-t` took
-93 s at a load average over 100. The full run was not timed.
+93 s at a load average over 100. A full incremental run took about 90 s. Tests that
+hang are killed after 10 minutes.
 
 Fast loop: `scripts/verify.sh -t` (the package tests alone, no app build); `scripts/verify.sh` runs once at the end.
 
