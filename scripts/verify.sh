@@ -3,13 +3,18 @@
 # Build and test WhisperKey (macOS), and print what ran.
 #
 # Usage:
-#   scripts/verify.sh        log privacy check + package build + package tests + app build + bundle check
+#   scripts/verify.sh        log privacy check + Release app build + package build + package tests
+#                            + Debug app build + bundle check
 #   scripts/verify.sh -b     log privacy check + builds and bundle check only, no tests
 #   scripts/verify.sh -t     log privacy check + package tests only
 #   scripts/verify.sh -c     clean the app's derived data first
 #
 # Every mode first runs scripts/log-privacy-check.py, which fails on a log line
 # that puts an error's text or the user's text at `privacy: .public` (#246).
+#
+# The app is built twice (#264). The Release build comes first and only proves
+# that Release compiles: unsigned, arm64 only, nothing installed, log in
+# build/verify/release.log. The Debug build is the one the bundle check reads.
 #
 # Every mode takes a machine-wide build slot before it compiles anything
 # (agent-tooling's bin/build-slot.sh) and releases it on exit. Exit 2: no free
@@ -29,6 +34,12 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 1
 
 DERIVED="build/verify"
+# The WhisperKey scheme carries an "Install to /Applications" build phase that
+# exits early when CI=true, which GitHub Actions sets for itself. Locally it
+# would hand the unsigned app to scripts/install-app.sh, which targets
+# /Applications. Exported once, above every xcodebuild in this script, so neither
+# configuration runs the phase. This reproduces what CI builds: it skips it too.
+export WHISPERKEY_SKIP_APPLICATIONS_INSTALL=1
 # The Swift package lives in its own folder so Xcode does not list the whole
 # repository inside it. Its build cache stays at the repository's .build, the
 # folder CI keeps between runs.
@@ -43,7 +54,7 @@ while getopts "cbth" opt; do
     c) DO_CLEAN=1 ;;
     b) DO_TEST=0 ;;
     t) DO_BUILD=0 ;;
-    h) sed -n '2,24p' "$0"; exit 0 ;;
+    h) sed -n '2,29p' "$0"; exit 0 ;;
     *) exit 2 ;;
   esac
 done
@@ -51,6 +62,7 @@ done
 mkdir -p "$DERIVED"
 PKG_LOG="$DERIVED/package.log"
 APP_LOG="$DERIVED/app.log"
+RELEASE_LOG="$DERIVED/release.log"
 
 echo "----------------------------------------------------------------"
 
@@ -65,9 +77,8 @@ fi
 # --- build slot --------------------------------------------------------------
 # At most two heavy builds run on this Mac at once (agent-tooling's
 # build-slot.sh, claude/rules/swift-xcode.md item 12). Every mode compiles, so
-# the slot is taken before the first swift build or swift test and held through
-# the app build. One EXIT trap releases it on every exit path, a failed build
-# included. Locally never wait: on a busy Mac exit at once, so the caller waits
+# the slot is taken before the first compile and held through the last. One EXIT
+# trap releases it on every exit path, a failed build included. Locally never wait: on a busy Mac exit at once, so the caller waits
 # in the background where the owner can see it. CI has nobody to wait for it
 # and waits here. Required, not optional, like bundle-check.sh below.
 BUILD_SLOT="$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh"
@@ -107,6 +118,34 @@ case "$BUILD_SLOT_STATUS" in
     exit 1 ;;
 esac
 
+# --- xcode app, Release compiles ---------------------------------------------
+# Everything else here builds Debug, so a debug-only type used without
+# `#if DEBUG` passed and broke only the release build (#264). First among the
+# builds, so a compile error shows early. The same derived data as the Debug
+# build, the folder CI keeps between runs; a log of its own, since CI reads the
+# Debug build's. -c cleans here, once, before the first of the two app builds.
+if [ "$DO_BUILD" = 1 ]; then
+  [ "$DO_CLEAN" = 1 ] && rm -rf "$DERIVED/Build" "$DERIVED/ModuleCache.noindex"
+  START=$SECONDS
+  xcodebuild \
+    -project WhisperKey.xcodeproj \
+    -scheme WhisperKey \
+    -configuration Release \
+    -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "$DERIVED" \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+    CODE_SIGNING_ALLOWED=NO \
+    build >"$RELEASE_LOG" 2>&1
+  if [ $? != 0 ]; then
+    echo "APP BUILD (Release) FAILED after $((SECONDS - START))s"
+    grep -E "error:" "$RELEASE_LOG" | sort -u | head -40
+    echo "(full log: $RELEASE_LOG)"
+    exit 1
+  fi
+  WARNINGS=$(grep -E "warning:" "$RELEASE_LOG" | sed 's/^ *//' | sort -u | wc -l | tr -d ' ')
+  echo "app build, Release ok, $((SECONDS - START))s, ${WARNINGS} warnings"
+fi
+
 # --- swift package -----------------------------------------------------------
 if [ "$DO_BUILD" = 1 ]; then
   START=$SECONDS
@@ -145,16 +184,9 @@ if [ "$DO_TEST" = 1 ]; then
   fi
 fi
 
-# --- xcode app ---------------------------------------------------------------
+# --- xcode app, Debug --------------------------------------------------------
 if [ "$DO_BUILD" = 1 ]; then
-  [ "$DO_CLEAN" = 1 ] && rm -rf "$DERIVED/Build" "$DERIVED/ModuleCache.noindex"
   START=$SECONDS
-  # The scheme carries an "Install to /Applications" build phase that exits
-  # early when CI=true, which GitHub Actions sets for itself. Locally the phase
-  # runs and fails, because CODE_SIGNING_ALLOWED=NO leaves the app unsigned.
-  # Setting this reproduces exactly what CI builds — it does not skip a check
-  # that CI performs, because CI skips it too.
-  export WHISPERKEY_SKIP_APPLICATIONS_INSTALL=1
   xcodebuild \
     -project WhisperKey.xcodeproj \
     -scheme WhisperKey \
