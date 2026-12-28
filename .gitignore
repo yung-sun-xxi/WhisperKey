@@ -42,6 +42,9 @@ release.local.env
 # Agent working files (briefs, scratch, handoffs) — see ~/PersonalProjects/CLAUDE.md
 .agent/
 
+# Repo-local scratch (tee'd command output, throwaway working files)
+.tmp/
+
 # Owner-local release secrets — never committed, see RELEASING.md
 .local-secrets/
 

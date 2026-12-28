@@ -23,6 +23,9 @@ let package = Package(
         .library(name: "LoginItem", targets: ["LoginItem"]),
         .library(name: "SingleInstance", targets: ["SingleInstance"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.12.0"),
+    ],
     targets: [
         .target(name: "HotkeyEngine"),
         .target(name: "AudioRecorder"),
@@ -38,6 +41,10 @@ let package = Package(
         .target(name: "ErrorToast", dependencies: ["TranscriptionProvider"]),
         .target(name: "LoginItem"),
         .target(name: "SingleInstance"),
+        .target(
+            name: "ParakeetProvider",
+            dependencies: ["TranscriptionProvider", "AudioEncoder", "FluidAudio"]
+        ),
         .target(
             name: "WhisperKeyKit",
             dependencies: [
@@ -73,5 +80,9 @@ let package = Package(
         .testTarget(name: "ErrorToastTests", dependencies: ["ErrorToast", "TranscriptionProvider"]),
         .testTarget(name: "LoginItemTests", dependencies: ["LoginItem"]),
         .testTarget(name: "SingleInstanceTests", dependencies: ["SingleInstance"]),
+        .testTarget(
+            name: "ParakeetProviderTests",
+            dependencies: ["ParakeetProvider", "TranscriptionProvider", "AudioEncoder"]
+        ),
     ]
 )
