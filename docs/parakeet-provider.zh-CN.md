@@ -4,9 +4,10 @@ English: [parakeet-provider.md](parakeet-provider.md)
 
 `ParakeetProvider` 是 WhisperKey 的本地语音转文字包目标：通过
 [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.12.0 在设备端运行
-Parakeet TDT 0.6B（Core ML，Apple Silicon，macOS 14+）。该目标是独立的：
-除 `Package.swift` 外没有任何代码引用它 —— `SettingsStore`、`SettingsView`、
-`AppCoordinator` 和 `WhisperKeyKit` 都不依赖它。接入应用是另一项独立改动。
+Parakeet TDT 0.6B（Core ML，Apple Silicon，macOS 14+）。它已作为第三个转写提供方
+**"Parakeet (on-device)"** 接入应用 —— 见[应用接入](#应用接入)。设备端意味着：
+无需 API 密钥、零费用、转写时零网络。音频绝不离开这台 Mac；唯一的例外是
+[模型下载：外联与缓存](#模型下载外联与缓存)中记载的一次性模型下载。
 
 ## 契约
 
@@ -29,6 +30,34 @@ public protocol TranscriptionProvider: Sendable {
 - 空音频（`EncodedAudio.data` 为零字节）立即以
   `clientError(status: 400, …)` 失败，不调用引擎。空转写结果是合法结果，返回 `""`。
 - Sendable：`ParakeetProvider` 是由 `@Sendable` 闭包构成的结构体；引擎置于 actor 中。
+
+## 应用接入
+
+第三个转写提供方的应用级契约：
+
+- **名称**："Parakeet (on-device)"，即 `SettingsStore` 中的
+  `TranscriptionProviderID.parakeetLocal`（原始值 `parakeetLocal`）。
+- **无需 API 密钥**：`parakeetLocal.usesAPIKey` 为 `false`，设置面板完全隐藏
+  "API Key" 一行 —— 没有可输入的字段。`apiKey(for:)` 返回 `""`，
+  `setAPIKey(_:for:)` 与 `deleteAPIKey(for:)` 均为空操作：该提供方
+  **绝不写入、读取或删除任何 Keychain 条目**。
+- **密钥校验**：本地分支的 `TranscriptionProviderID.validateAPIKey(_:)` 立即返回
+  `.unavailable(message: "Parakeet (on-device) needs no API key.")`。没有需要校验的
+  东西，也不触碰网络；该调用只是因为所有提供方共用同一个校验入口而存在。
+- **模型选择器**："Ultra (recommended)"（`.ultra`）和 "v3"（`.v3`），按此顺序。
+  默认 `.ultra`。所选值以原始值形式持久化在 UserDefaults 键
+  `WhisperKey.settings.parakeetModel` 下，与 OpenAI、Groq 的按提供方模型设置一致。
+- **提供方构造**：`SettingsStore.makeTranscriptionProvider()` 无条件返回
+  `ParakeetProvider(model: parakeetModel)` —— 与需要密钥的提供方不同，它没有
+  "尚未配置密钥"的状态，因此该分支永不返回 `nil`。
+- **语言**：Language 设置会传入 `transcribe(audio:language:)` 并在那里被忽略
+  （每次转写自动检测），如上文所述。
+- **费用 = 免费**：`TranscriptionCostEstimator` 对 providerID `parakeetLocal` 显式返回
+  `TranscriptionCostEstimate(amount: 0, currency: "USD")` —— 设备端转写免费。
+  历史条目与用量计数照常记录，以 `parakeetLocal` 和模型原始值（`ultra` / `v3`）为键，
+  用量重置窗口也像 OpenAI、Groq 一样列出这些键。
+- **外联**：转写时不发送任何内容。整条路径上唯一的网络调用是首次使用时的
+  一次性模型下载（见[模型下载：外联与缓存](#模型下载外联与缓存)）。
 
 ## 实际调用的 FluidAudio 0.12.0 API（以编译结果为准）
 

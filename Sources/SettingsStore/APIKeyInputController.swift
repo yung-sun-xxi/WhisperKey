@@ -11,6 +11,10 @@ extension TranscriptionProviderID {
             return await OpenAIProvider.validateAPIKey(key)
         case .groq:
             return await GroqProvider.validateAPIKey(key)
+        case .parakeetLocal:
+            // Keyless: there is nothing to validate, so the answer is immediate and the
+            // network is never touched. See docs/parakeet-provider.md.
+            return .unavailable(message: "Parakeet (on-device) needs no API key.")
         }
     }
 }

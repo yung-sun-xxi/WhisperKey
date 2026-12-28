@@ -11,8 +11,9 @@ path reads it. The code that implements it lives in `Sources/SettingsStore`:
   `GET` to that provider's `/models` endpoint with `Authorization: Bearer <key>`.
 - `APIKeyInputController` — the state machine behind the Settings field: draft text,
   validation state, the debounced validation task, and the commit rule.
-- `SettingsStore.makeTranscriptionProvider()` — the only reader. It returns `nil` unless
-  the selected provider's stored key is non-empty.
+- `SettingsStore.makeTranscriptionProvider()` — the only reader. The keyed providers
+  (OpenAI, Groq) return `nil` unless the selected provider's stored key is non-empty. The
+  keyless on-device provider needs no key — see docs/parakeet-provider.md.
 
 `WhisperKey/SettingsView.swift` renders `APIKeyInputController` and nothing else; it holds
 no key logic of its own. That split exists so the flow is drivable from tests: see

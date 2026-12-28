@@ -4,9 +4,12 @@
 
 `ParakeetProvider` is WhisperKey's local speech-to-text package target: Parakeet TDT
 0.6B transcribed on-device through [FluidAudio](https://github.com/FluidInference/FluidAudio)
-0.12.0 (Core ML, Apple Silicon, macOS 14+). It is standalone: nothing outside
-`Package.swift` references it — `SettingsStore`, `SettingsView`, `AppCoordinator` and
-`WhisperKeyKit` do not depend on it. App integration is a separate change.
+0.12.0 (Core ML, Apple Silicon, macOS 14+). It is wired into the app as the third
+transcription provider, **"Parakeet (on-device)"** — see
+[App integration](#app-integration). On-device means: no API key, no cost, and no
+network at transcription time. Audio never leaves the Mac; the one-time model download
+documented under [Model download: egress and cache](#model-download-egress-and-cache)
+is the only exception.
 
 ## Contract
 
@@ -33,6 +36,40 @@ public protocol TranscriptionProvider: Sendable {
   valid result and returns `""`.
 - Sendable: `ParakeetProvider` is a struct of `@Sendable` closures; the engine lives in
   an actor.
+
+## App integration
+
+The app-level contract for the third transcription provider:
+
+- **Name**: "Parakeet (on-device)", `TranscriptionProviderID.parakeetLocal`
+  (raw value `parakeetLocal`) in `SettingsStore`.
+- **No API key**: `parakeetLocal.usesAPIKey` is `false` and the settings pane hides the
+  API Key row entirely — there is no field to type into. `apiKey(for:)` answers `""`,
+  and `setAPIKey(_:for:)` / `deleteAPIKey(for:)` are no-ops: **no Keychain item is ever
+  written, read or deleted** for this provider.
+- **Key validation**: `TranscriptionProviderID.validateAPIKey(_:)` answers
+  `.unavailable(message: "Parakeet (on-device) needs no API key.")` immediately for the
+  local case. There is nothing to validate and the network is not touched; the call
+  exists only because every provider shares the one validation entry point.
+- **Model picker**: "Ultra (recommended)" (`.ultra`) and "v3" (`.v3`), in that order.
+  `.ultra` is the default. The selection persists as the raw value under the
+  UserDefaults key `WhisperKey.settings.parakeetModel`, mirroring the per-provider
+  model settings of OpenAI and Groq.
+- **Provider construction**: `SettingsStore.makeTranscriptionProvider()` returns
+  `ParakeetProvider(model: parakeetModel)` unconditionally — unlike the keyed
+  providers there is no "no key yet" state, so it never answers `nil` for this case.
+- **Language**: the Language setting is passed through to
+  `transcribe(audio:language:)` and ignored there (per-transcription auto-detection),
+  as described above.
+- **Cost = free**: `TranscriptionCostEstimator` answers
+  `TranscriptionCostEstimate(amount: 0, currency: "USD")` for providerID
+  `parakeetLocal`, explicitly — on-device transcription is free. History entries and
+  usage counters record it like any other transcription, keyed by `parakeetLocal` and
+  the model raw value (`ultra` / `v3`), and the usage-reset window lists those keys
+  alongside the OpenAI and Groq ones.
+- **Egress**: nothing is sent anywhere at transcription time. The only network call in
+  the whole path is the one-time model download on first use
+  ([Model download: egress and cache](#model-download-egress-and-cache)).
 
 ## FluidAudio 0.12.0 API used (as compiled)
 

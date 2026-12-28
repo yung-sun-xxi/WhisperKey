@@ -5,6 +5,7 @@ import os
 import HotkeyEngine
 import AudioRecorder
 import AudioEncoder
+import ParakeetProvider
 import SettingsStore
 import TranscriptionProvider
 import PasteEngine
@@ -875,6 +876,8 @@ final class AppCoordinator: ObservableObject {
             settings.openAIModel.rawValue
         case .groq:
             settings.groqModel.rawValue
+        case .parakeetLocal:
+            settings.parakeetModel.rawValue
         }
     }
 

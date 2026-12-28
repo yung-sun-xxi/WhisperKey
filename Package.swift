@@ -36,7 +36,7 @@ let package = Package(
         .target(name: "ClipboardHistoryStore"),
         .target(name: "QuickPaste", dependencies: ["HotkeyEngine", "ClipboardHistoryStore", "PasteEngine"]),
         .target(name: "KeychainStore"),
-        .target(name: "SettingsStore", dependencies: ["HotkeyEngine", "KeychainStore", "QuickPaste", "TranscriptionProvider", "UsageStatsStore"]),
+        .target(name: "SettingsStore", dependencies: ["HotkeyEngine", "KeychainStore", "QuickPaste", "TranscriptionProvider", "UsageStatsStore", "ParakeetProvider"]),
         .target(name: "UsageStatsStore"),
         .target(name: "ErrorToast", dependencies: ["TranscriptionProvider"]),
         .target(name: "LoginItem"),
@@ -62,6 +62,7 @@ let package = Package(
                 "ErrorToast",
                 "LoginItem",
                 "SingleInstance",
+                "ParakeetProvider",
             ]
         ),
 
@@ -74,7 +75,7 @@ let package = Package(
         .testTarget(name: "ClipboardHistoryStoreTests", dependencies: ["ClipboardHistoryStore"]),
         .testTarget(name: "QuickPasteTests", dependencies: ["QuickPaste", "ClipboardHistoryStore", "HotkeyEngine", "PasteEngine"]),
         .testTarget(name: "KeychainStoreTests", dependencies: ["KeychainStore"]),
-        .testTarget(name: "SettingsStoreTests", dependencies: ["SettingsStore", "QuickPaste"]),
+        .testTarget(name: "SettingsStoreTests", dependencies: ["SettingsStore", "QuickPaste", "ParakeetProvider"]),
         .testTarget(name: "APIKeyFlowTests", dependencies: ["SettingsStore", "TranscriptionProvider", "KeychainStore"]),
         .testTarget(name: "UsageStatsStoreTests", dependencies: ["UsageStatsStore", "TranscriptionProvider", "HistoryStore"]),
         .testTarget(name: "ErrorToastTests", dependencies: ["ErrorToast", "TranscriptionProvider"]),

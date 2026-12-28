@@ -194,6 +194,10 @@ public enum TranscriptionCostEstimator {
             return estimateOpenAI(model: model, audioDurationSeconds: audioDurationSeconds)
         case "groq":
             return estimateGroq(model: model, audioDurationSeconds: audioDurationSeconds)
+        case "parakeetLocal":
+            // Parakeet (on-device) runs locally and is free: the estimate is an explicit
+            // zero, not an absent rule.
+            return TranscriptionCostEstimate(amount: 0, currency: "USD")
         default:
             return nil
         }

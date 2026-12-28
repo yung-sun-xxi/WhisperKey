@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 import HotkeyEngine
+import ParakeetProvider
 import QuickPaste
 import SettingsStore
 import TranscriptionProvider
@@ -883,8 +884,10 @@ private struct TranscriptionSettingsPane: View {
             SettingsRow("Model") {
                 modelPicker
             }
-            SettingsRow("API Key") {
-                apiKeyField
+            if settings.provider.usesAPIKey {
+                SettingsRow("API Key") {
+                    apiKeyField
+                }
             }
             SettingsRow("Language") {
                 Picker("", selection: $settings.language) {
@@ -942,6 +945,23 @@ private struct TranscriptionSettingsPane: View {
             }
             .labelsHidden()
             .settingsControlFrame()
+        case .parakeetLocal:
+            Picker("", selection: $settings.parakeetModel) {
+                ForEach(ParakeetModel.allCases, id: \.self) { model in
+                    Text(parakeetModelDisplayName(model)).tag(model)
+                }
+            }
+            .labelsHidden()
+            .settingsControlFrame()
+        }
+    }
+
+    /// The labels the picker shows, in `ParakeetModel.allCases` order: the recommended
+    /// variant first. See docs/parakeet-provider.md.
+    private func parakeetModelDisplayName(_ model: ParakeetModel) -> String {
+        switch model {
+        case .ultra: return "Ultra (recommended)"
+        case .v3: return "v3"
         }
     }
 
@@ -1002,6 +1022,8 @@ private struct TranscriptionSettingsPane: View {
             settings.openAIAPIKey
         case .groq:
             settings.groqAPIKey
+        case .parakeetLocal:
+            ""
         }
     }
 
@@ -1015,6 +1037,8 @@ private struct TranscriptionSettingsPane: View {
             return "sk-…"
         case .groq:
             return "gsk_…"
+        case .parakeetLocal:
+            return ""
         }
     }
 
@@ -1438,7 +1462,10 @@ private let allUsageResetKeys: [ProviderModelKey] = {
     let groq = GroqProvider.Model.allCases.map {
         ProviderModelKey(providerID: TranscriptionProviderID.groq.rawValue, modelID: $0.rawValue)
     }
-    return openai + groq
+    let parakeet = ParakeetModel.allCases.map {
+        ProviderModelKey(providerID: TranscriptionProviderID.parakeetLocal.rawValue, modelID: $0.rawValue)
+    }
+    return openai + groq + parakeet
 }()
 
 @MainActor

@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import HotkeyEngine
 import KeychainStore
+import ParakeetProvider
 import QuickPaste
 import TranscriptionProvider
 import UsageStatsStore
@@ -31,11 +32,25 @@ public enum TranscriptionLanguage: String, CaseIterable, Codable, Sendable {
 public enum TranscriptionProviderID: String, CaseIterable, Codable, Sendable {
     case openai
     case groq
+    /// Parakeet transcribed on-device: no API key, no cost, and no network at
+    /// transcription time (the one-time model download excepted). See
+    /// docs/parakeet-provider.md.
+    case parakeetLocal
 
     public var displayName: String {
         switch self {
         case .openai: return "OpenAI"
         case .groq: return "Groq Whisper"
+        case .parakeetLocal: return "Parakeet (on-device)"
+        }
+    }
+
+    /// Whether the provider authenticates with an API key. The on-device provider does
+    /// not: the settings pane hides the API Key row for it and no Keychain item exists.
+    public var usesAPIKey: Bool {
+        switch self {
+        case .openai, .groq: return true
+        case .parakeetLocal: return false
         }
     }
 
@@ -49,6 +64,7 @@ public final class SettingsStore: ObservableObject {
         static let provider = "WhisperKey.settings.provider"
         static let openAIModel = "WhisperKey.settings.openAIModel"
         static let groqModel = "WhisperKey.settings.groqModel"
+        static let parakeetModel = "WhisperKey.settings.parakeetModel"
         static let language = "WhisperKey.settings.language"
         static let triggerKey = "WhisperKey.settings.triggerKey"
         static let triggerMode = "WhisperKey.settings.triggerMode"
@@ -95,6 +111,10 @@ public final class SettingsStore: ObservableObject {
 
     @Published public var groqModel: GroqProvider.Model {
         didSet { if !loading { defaults.set(groqModel.rawValue, forKey: DefaultsKey.groqModel) } }
+    }
+
+    @Published public var parakeetModel: ParakeetModel {
+        didSet { if !loading { defaults.set(parakeetModel.rawValue, forKey: DefaultsKey.parakeetModel) } }
     }
 
     @Published public var language: TranscriptionLanguage {
@@ -248,6 +268,7 @@ public final class SettingsStore: ObservableObject {
         self.provider = (defaults.string(forKey: DefaultsKey.provider).flatMap(TranscriptionProviderID.init(rawValue:))) ?? .openai
         self.openAIModel = (defaults.string(forKey: DefaultsKey.openAIModel).flatMap(OpenAIProvider.Model.init(rawValue:))) ?? .whisper1
         self.groqModel = (defaults.string(forKey: DefaultsKey.groqModel).flatMap(GroqProvider.Model.init(rawValue:))) ?? .whisperLargeV3Turbo
+        self.parakeetModel = (defaults.string(forKey: DefaultsKey.parakeetModel).flatMap(ParakeetModel.init(rawValue:))) ?? .ultra
         self.language = (defaults.string(forKey: DefaultsKey.language).flatMap(TranscriptionLanguage.init(rawValue:))) ?? .auto
         let recordingTrigger = (defaults.string(forKey: DefaultsKey.triggerKey).flatMap(TriggerKey.init(rawValue:))) ?? .rightOption
         self.triggerKey = recordingTrigger
@@ -359,24 +380,29 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
-    /// The stored key for a provider, or "" when none is saved.
+    /// The stored key for a provider, or "" when none is saved. The on-device provider
+    /// has no key at all and always answers "".
     public func apiKey(for id: TranscriptionProviderID) -> String {
         switch id {
         case .openai:
             return openAIAPIKey
         case .groq:
             return groqAPIKey
+        case .parakeetLocal:
+            return ""
         }
     }
 
     /// The one place a verified key becomes the stored key. The property write persists it
-    /// to the Keychain.
+    /// to the Keychain. A no-op for the keyless on-device provider.
     public func setAPIKey(_ key: String, for id: TranscriptionProviderID) {
         switch id {
         case .openai:
             openAIAPIKey = key
         case .groq:
             groqAPIKey = key
+        case .parakeetLocal:
+            return
         }
     }
 
@@ -386,6 +412,9 @@ public final class SettingsStore: ObservableObject {
             openAIAPIKey = ""
         case .groq:
             groqAPIKey = ""
+        case .parakeetLocal:
+            // Keyless: there is no key and no Keychain item to delete.
+            return
         }
         try? keychain.delete(service: id.keychainService, account: id.keychainAccount)
     }
@@ -398,6 +427,8 @@ public final class SettingsStore: ObservableObject {
         case .groq:
             guard !groqAPIKey.isEmpty else { return nil }
             return GroqProvider(apiKey: groqAPIKey, model: groqModel)
+        case .parakeetLocal:
+            return ParakeetProvider(model: parakeetModel)
         }
     }
 }

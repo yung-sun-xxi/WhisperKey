@@ -2,6 +2,7 @@ import XCTest
 @testable import SettingsStore
 import HotkeyEngine
 import KeychainStore
+import ParakeetProvider
 import TranscriptionProvider
 import UsageStatsStore
 import QuickPaste
@@ -263,6 +264,73 @@ final class SettingsStoreTests: XCTestCase {
         }
         XCTAssertEqual(provider.apiKey, "sk-x")
         XCTAssertEqual(provider.model, .gpt4oMiniTranscribe)
+    }
+
+    // MARK: - Parakeet (on-device)
+
+    func testOnlyTheKeyedProvidersUseAPIKeys() {
+        XCTAssertTrue(TranscriptionProviderID.openai.usesAPIKey)
+        XCTAssertTrue(TranscriptionProviderID.groq.usesAPIKey)
+        XCTAssertFalse(TranscriptionProviderID.parakeetLocal.usesAPIKey)
+    }
+
+    func testParakeetModelDefaultsToUltra() {
+        let store = SettingsStore(keychain: InMemoryKeychain(), defaults: defaults)
+        XCTAssertEqual(store.parakeetModel, .ultra)
+    }
+
+    func testParakeetModelPersistsAcrossInstances() {
+        let first = SettingsStore(keychain: InMemoryKeychain(), defaults: defaults)
+        first.parakeetModel = .v3
+
+        let second = SettingsStore(keychain: InMemoryKeychain(), defaults: defaults)
+        XCTAssertEqual(second.parakeetModel, .v3)
+    }
+
+    /// The keyless provider stores nothing and deletes nothing: no Keychain item is ever
+    /// written for it, and its no-op delete leaves every other entry untouched.
+    func testParakeetLocalKeyHandlingWritesNoKeychainItemAndTouchesNoOther() throws {
+        let keychain = InMemoryKeychain()
+        let store = SettingsStore(keychain: keychain, defaults: defaults)
+        store.groqAPIKey = "gsk-kept"
+
+        XCTAssertEqual(store.apiKey(for: .parakeetLocal), "")
+        store.setAPIKey("sk-not-a-parakeet-key", for: .parakeetLocal)
+        XCTAssertEqual(store.apiKey(for: .parakeetLocal), "", "a keyless provider stores nothing")
+        store.deleteAPIKey(for: .parakeetLocal)
+
+        XCTAssertNil(
+            try keychain.read(
+                service: TranscriptionProviderID.parakeetLocal.keychainService,
+                account: TranscriptionProviderID.parakeetLocal.keychainAccount
+            ),
+            "the keyless provider must never leave a Keychain item behind"
+        )
+        XCTAssertEqual(
+            try keychain.read(
+                service: TranscriptionProviderID.groq.keychainService,
+                account: TranscriptionProviderID.groq.keychainAccount
+            ),
+            "gsk-kept",
+            "the keyless no-op must not touch another provider's entry"
+        )
+    }
+
+    func testMakeProviderReturnsParakeetProviderWithoutAnyKey() {
+        let store = SettingsStore(keychain: InMemoryKeychain(), defaults: defaults)
+        store.provider = .parakeetLocal
+
+        XCTAssertTrue(
+            store.makeTranscriptionProvider() is ParakeetProvider,
+            "expected ParakeetProvider with no key configured"
+        )
+    }
+
+    /// As documented in docs/parakeet-provider.md: immediate, no network, nothing to
+    /// validate.
+    func testValidateAPIKeyForParakeetLocalIsUnavailable() async {
+        let result = await TranscriptionProviderID.parakeetLocal.validateAPIKey("sk-whatever")
+        XCTAssertEqual(result, .unavailable(message: "Parakeet (on-device) needs no API key."))
     }
 
     // MARK: - Quick paste

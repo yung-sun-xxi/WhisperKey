@@ -506,4 +506,18 @@ final class HistoryStoreTests: XCTestCase {
         )
         XCTAssertEqual(estimate?.amount ?? 0, 10.0 / 3_600 * 0.04, accuracy: 0.000001)
     }
+
+    /// Parakeet (on-device) is free, and says so with an explicit zero rather than an
+    /// absent pricing rule.
+    func testOnDeviceCostEstimatorIsExplicitlyFree() {
+        for model in ["ultra", "v3"] {
+            let estimate = TranscriptionCostEstimator.estimate(
+                providerID: "parakeetLocal",
+                model: model,
+                audioDurationSeconds: 60
+            )
+            XCTAssertEqual(estimate?.amount, 0, "on-device transcription is free")
+            XCTAssertEqual(estimate?.currency, "USD")
+        }
+    }
 }

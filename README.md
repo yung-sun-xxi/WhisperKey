@@ -8,7 +8,8 @@ WhisperKey is a native macOS menu bar app for push-to-talk dictation. Press a
 configurable hotkey, speak, and send the transcript to the clipboard and, when
 safe, into the focused text field.
 
-It supports OpenAI and Groq Whisper-compatible transcription APIs.
+It supports OpenAI and Groq Whisper-compatible transcription APIs, and on-device
+Parakeet transcription that needs no account and no API key.
 
 ## Features
 
@@ -18,6 +19,9 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 - Tap and hold trigger modes.
 - Esc-to-cancel while recording.
 - OpenAI and Groq provider support with selectable models.
+- Parakeet (on-device) provider: no account, no API key, and no network at
+  transcription time — the recorded audio never leaves your Mac (one-time model
+  download aside).
 - API key validation and storage in the macOS Keychain.
 - Optional clipboard output and auto-paste.
 - Local transcription history in a full history window with configurable retention; the
@@ -30,7 +34,8 @@ It supports OpenAI and Groq Whisper-compatible transcription APIs.
 ## Requirements
 
 - macOS 14 Sonoma or later.
-- An API key for OpenAI or Groq.
+- An API key for OpenAI or Groq — unless you use the on-device Parakeet provider,
+  which needs no account and no API key.
 - Xcode 15 or later for local development.
 
 ## Install
@@ -54,13 +59,18 @@ permission, enable it later in System Settings under Privacy & Security.
 ## Provider Setup
 
 Open Settings from the menu bar app, choose a provider, paste your API key, and
-let WhisperKey validate and save it.
+let WhisperKey validate and save it. The on-device Parakeet provider needs no
+account and no API key: pick it and dictate.
 
 Supported providers:
 
 - OpenAI: `whisper-1`, `gpt-4o-mini-transcribe`
 - Groq: `whisper-large-v3`, `whisper-large-v3-turbo`,
   `distil-whisper-large-v3-en`
+- Parakeet (on-device): `ultra` (recommended), `v3`. Nothing to sign up for and
+  nothing to configure; the model is downloaded once on first use and every
+  transcription after that runs fully offline. See
+  [docs/parakeet-provider.md](docs/parakeet-provider.md).
 
 Language can be left on Auto or set to English or Russian.
 
@@ -70,7 +80,9 @@ WhisperKey runs locally on your Mac, but transcription is performed by the
 provider you configure.
 
 - Audio is recorded only while the configured hotkey starts capture.
-- Recorded audio is sent directly to the selected transcription provider.
+- Recorded audio is sent directly to the selected transcription provider. With
+  the on-device Parakeet provider it is never sent anywhere: audio and
+  transcripts stay on your Mac (the model downloads once on first use).
 - API keys are stored in the macOS Keychain.
 - Transcription history and usage counters are stored locally.
 - WhisperKey does not run an owner-controlled backend service.
