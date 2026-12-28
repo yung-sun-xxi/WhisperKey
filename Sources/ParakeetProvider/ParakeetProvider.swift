@@ -58,7 +58,11 @@ public struct ParakeetProvider: TranscriptionProvider {
         }
         do {
             let text = try await transcribeWAV(audio.data)
-            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            // Exactly one trailing space on a non-empty transcript, so consecutive
+            // dictations never run together at the caret. Empty stays empty so an
+            // empty take pastes nothing at all.
+            return text.isEmpty ? text : text + " "
         } catch let error as TranscriptionError {
             throw error
         } catch let error as CancellationError {

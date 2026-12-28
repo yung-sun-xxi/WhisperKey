@@ -27,7 +27,8 @@ public protocol TranscriptionProvider: Sendable {
 - `ParakeetProvider(transcribeWAV:)` — the test seam. Both initializers install a
   `@Sendable (Data) async throws -> String` closure and the production path runs the
   same code below the seam as any injected fake sees above it: bytes go in unchanged,
-  trimmed text comes out.
+  trimmed text comes out with exactly one trailing space — so consecutive dictations
+   never run together at the caret. An empty result stays `""` and carries no space.
 - `language:` is **ignored**. The model auto-detects among its 25 languages per
   transcription; there is no per-call language parameter in the engine. The argument is
   accepted so the provider conforms to `TranscriptionProvider`.

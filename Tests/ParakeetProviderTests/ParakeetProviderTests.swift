@@ -31,17 +31,29 @@ final class ParakeetProviderTests: XCTestCase {
 
         let result = try await provider.transcribe(audio: makeAudio(bytes), language: nil)
 
-        XCTAssertEqual(result, "text")
+        XCTAssertEqual(result, "text ")
         let received = await probe.received
         XCTAssertEqual(received, [bytes])
     }
 
-    func testTranscriptIsTrimmed() async throws {
+    func testTranscriptIsTrimmedWithExactlyOneTrailingSpace() async throws {
         let provider = ParakeetProvider(transcribeWAV: { _ in " \n\t hello world \t\n " })
 
         let result = try await provider.transcribe(audio: makeAudio(Data([1])), language: nil)
 
-        XCTAssertEqual(result, "hello world")
+        XCTAssertEqual(result, "hello world ")
+    }
+
+    func testANonEmptyTranscriptAlwaysEndsWithExactlyOneSpace() async throws {
+        for produced in ["word", "word.", "word  \n", "two words "] {
+            let provider = ParakeetProvider(transcribeWAV: { _ in produced })
+
+            let result = try await provider.transcribe(audio: makeAudio(Data([1])), language: nil)
+
+            XCTAssertTrue(result.hasSuffix(" "), "expected a trailing space for \(produced.debugDescription), got \(result.debugDescription)")
+            XCTAssertFalse(result.hasSuffix("  "), "expected exactly one trailing space for \(produced.debugDescription)")
+            XCTAssertEqual(result, produced.trimmingCharacters(in: .whitespacesAndNewlines) + " ")
+        }
     }
 
     func testEmptyTranscriptIsReturnedAsEmptyString() async throws {
@@ -90,7 +102,7 @@ final class ParakeetProviderTests: XCTestCase {
         let languages: [String?] = [nil, "ru", "uk", "not-a-language"]
         for language in languages {
             let result = try await provider.transcribe(audio: audio, language: language)
-            XCTAssertEqual(result, "same")
+            XCTAssertEqual(result, "same ")
         }
 
         let received = await probe.received
