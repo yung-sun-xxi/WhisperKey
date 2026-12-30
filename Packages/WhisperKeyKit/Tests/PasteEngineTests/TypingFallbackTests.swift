@@ -261,7 +261,7 @@ final class TypingFallbackHistoryTests: XCTestCase {
         tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("WhisperKey-TypingFallbackHistoryTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        board = NSPasteboard(name: NSPasteboard.Name("WhisperKeyTypingTests-\(UUID().uuidString)"))
+        board = try NamedTestPasteboard.make("WhisperKeyTypingTests")
         board.clearContents()
         store = ClipboardHistoryStore(url: tempDir.appendingPathComponent("clipboard-history.json"))
         monitor = ClipboardMonitor.recording(

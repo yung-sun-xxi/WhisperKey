@@ -16,8 +16,13 @@ A log privacy check (`scripts/log-privacy-check.py`: no error text or user text 
 fails here; log in `build/verify/release.log`), package build, package tests (1043),
 the app build in Debug and a check that the built Debug app carries no docs
 (`bundle-check.sh`). `-t` runs the package tests alone, `-b` skips them, `-c` cleans
-the app's derived data first. CI runs this same script, so a green run here is the
-same check the pull request gets.
+the app's derived data first. CI runs this same script.
+
+**CI runs 1022 of the 1043 tests.** Its macOS user has no desktop session, so macOS gives
+it no pasteboard, and the 21 tests in `PasteEngineTests` that need a real one are skipped
+there (#268). A pull request that touches `Sources/PasteEngine`,
+`Sources/ClipboardHistoryStore` or their tests is merged only after a full local
+`scripts/verify.sh` on its head commit, with the result quoted in the pull request.
 
 Measured 2026-12-24 on a Mac with other builds waiting in line: `-c -b` (app derived
 data cleared, package cache warm) spent 92 s on the Release build and 26 s on the
