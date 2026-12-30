@@ -6,11 +6,10 @@
 # user. Adapted from Heldu's scripts/ci-runner/install.sh (Heldu issue #833).
 #
 # Usage, once, by the owner from the repository's main folder:
-#   sudo scripts/ci-runner/install.sh             install (the default)
-#   sudo scripts/ci-runner/install.sh rollback    back to the runner under the owner
-#   scripts/ci-runner/install.sh --dry-run [install|rollback]
-#                                                 print every action, change nothing
-#                                                 (needs no root)
+#   sudo scripts/ci-runner/install.sh             install
+#   scripts/ci-runner/install.sh --dry-run        print every action, change nothing
+#                                                 (needs no root; the runner's
+#                                                 own steps show only with sudo)
 #
 # install refuses to start while the owner's runner is running a job. It is
 # idempotent: a rerun skips what is already in place and runs the checks again.
@@ -33,11 +32,12 @@
 #     the owner's runner has stopped, so no job lands on the old one in between.
 # Nothing is ever deleted, and no keychain or keychain search list is written.
 #
-# rollback stops and renames the daemon (a job it is running is cut off), then
-# restores and starts the owner's LaunchAgent. It keeps the user and its files,
-# and leaves every home at 700: Heldu's CI depends on that. GitHub removes a
-# runner offline for 14 days, so a rollback after that, or after the old
-# registration was removed by hand, also needs the old runner registered again.
+# There is no way back to the runner under the owner: its folder and its GitHub
+# registration were deleted on 2026-12-30, after the move was proved. A rerun here
+# does not need them. An install on another Mac does: it copies the runner's
+# program from ~/actions-runner-whisperkey, so download it from GitHub into that
+# folder first (Settings, Actions, Runners, New self-hosted runner; do not run
+# its config.sh).
 #
 # The first CI run after the move builds from an empty cache: Xcode keys its
 # cache by absolute path, and the work folder is a new one.
@@ -72,7 +72,6 @@ STAMP=$(date +%Y%m%d)
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 DRY=0
-CMD=install
 FAILED=0
 OLD_STOPPED=0
 
@@ -80,7 +79,7 @@ say() { printf '%s\n' "$*"; }
 die() {
   printf 'STOP: %s\n' "$*" >&2
   if [ "$OLD_STOPPED" = 1 ]; then
-    printf 'The old runner is stopped. Fix the cause and rerun, or go back to it: sudo %s rollback\n' "$SELF" >&2
+    printf 'The old runner is stopped, so CI may have no runner. Fix the cause and rerun: sudo %s\n' "$SELF" >&2
   fi
   exit 1
 }
@@ -117,7 +116,7 @@ find_owner() {
     say "dry run: nothing changes; owner $OWNER"
   else
     if [ "$(id -u)" != 0 ] || [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ]; then
-      echo "Run it with sudo from the owner's account: sudo $SELF ${CMD}" >&2
+      echo "Run it with sudo from the owner's account: sudo $SELF" >&2
       exit 2
     fi
     OWNER="$SUDO_USER"
@@ -153,46 +152,6 @@ old_process() { # Runner.Worker | Runner.Listener
   printf '%s\n' "$list" | awk -v dir="$OLD_RUNNER/" -v name="/$1" '
     index($0, dir) == 1 && substr($0, length($0) - length(name) + 1) == name { found = 1 }
     END { exit !found }'
-}
-
-# --- rollback -------------------------------------------------------------------
-rollback() {
-  local disabled=""
-  if [ ! -f "$OLD_PLIST" ]; then
-    disabled=$(find "$(dirname "$OLD_PLIST")" -maxdepth 1 -name "$OLD_LABEL.plist.disabled-*" 2>/dev/null | sort | tail -n 1)
-    [ -n "$disabled" ] || die "neither $OLD_PLIST nor a disabled copy of it exists; nothing changed"
-  fi
-
-  say "== daemon $LABEL"
-  if is_loaded "system/$LABEL"; then
-    unload "system/$LABEL" || die "$LABEL does not stop"
-  else
-    say "   not loaded"
-  fi
-  if [ -f "$DAEMON_PLIST" ]; then
-    run mv "$DAEMON_PLIST" "$DAEMON_PLIST.disabled-$STAMP" || die "cannot rename $DAEMON_PLIST"
-  else
-    say "   no $DAEMON_PLIST"
-  fi
-
-  say "== owner's runner $OLD_LABEL"
-  if [ -n "$disabled" ]; then
-    run mv "$disabled" "$OLD_PLIST" || die "cannot restore $OLD_PLIST"
-  else
-    say "   $OLD_PLIST in place"
-  fi
-  if is_loaded "gui/$OWNER_UID/$OLD_LABEL"; then
-    say "   already loaded"
-  else
-    run launchctl bootstrap "gui/$OWNER_UID" "$OLD_PLIST" || die "launchctl bootstrap failed"
-  fi
-
-  # The owner's home stays 700: Heldu's CI depends on it.
-  if [ "$DRY" = 1 ]; then
-    say "dry run done"
-  else
-    say "rollback done; the user $RUNNER_USER and $RUNNER_DIR are kept"
-  fi
 }
 
 # --- install --------------------------------------------------------------------
@@ -325,6 +284,11 @@ copy_program() { # from to
 
 setup_runner() {
   say "== runner folder $RUNNER_DIR"
+  # A dry run without root cannot see what is already in the closed home.
+  if [ "$DRY" = 1 ] && [ -d "$RUNNER_HOME" ] && [ ! -x "$RUNNER_HOME" ]; then
+    say "   $RUNNER_HOME is closed to $(id -un): run --dry-run with sudo to see the runner's steps"
+    return 0
+  fi
   if [ -x "$RUNNER_DIR/config.sh" ]; then
     say "   program in place (the runner updates itself; not copied again)"
   else
@@ -377,7 +341,9 @@ stop_old_runner() {
   if [ "$DRY" = 0 ] && old_process Runner.Listener; then
     die "a Runner.Listener of $OLD_RUNNER still runs; stop it, then rerun"
   fi
-  say "   kept: $OLD_RUNNER and its registration on GitHub"
+  if [ -d "$OLD_RUNNER" ]; then
+    say "   kept: $OLD_RUNNER and its registration on GitHub"
+  fi
 }
 
 daemon_plist() {
@@ -530,7 +496,7 @@ install_all() {
   setup_daemon
   checks
   if [ "$FAILED" = 1 ]; then
-    say "install: RED (see FAIL above). To go back to the old runner: sudo $SELF rollback"
+    say "install: RED (see FAIL above). Fix the cause and rerun: sudo $SELF"
     exit 1
   fi
   if [ "$DRY" = 1 ]; then
@@ -545,7 +511,7 @@ main() {
   for arg in "$@"; do
     case "$arg" in
       --dry-run|-n) DRY=1 ;;
-      install|rollback) CMD="$arg" ;;
+      install) ;;
       -h|--help) sed -n '2,/^$/p' "$SELF"; exit 0 ;;
       *) echo "unknown argument: $arg (see --help)" >&2; exit 2 ;;
     esac
@@ -554,10 +520,7 @@ main() {
   # The caller's folder is the repository inside the owner's home, which is
   # closed: a command run as whisperkey-ci must not start there.
   cd / || die "cannot cd /"
-  case "$CMD" in
-    rollback) rollback ;;
-    install) install_all ;;
-  esac
+  install_all
 }
 
 # Sourced by test-install.sh, the script only defines its functions.

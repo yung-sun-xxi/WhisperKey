@@ -95,12 +95,16 @@ for home in "$RUNNER_HOME" "$HELDU_HOME" "$OWNER_HOME"; do
 done
 expect "install: an idle old runner is not busy" says "none running"
 
-mv "$OLD_PLIST" "$OLD_PLIST.disabled-20261230"
-touch "$DAEMON_PLIST"
-LOADED="system/$LABEL"
-OUT=$(rollback)
-expect "rollback: the daemon stops before the old runner starts" before "bootout system/$LABEL" "bootstrap gui/501"
-expect "rollback: opens no home" fails says chmod
+chmod 000 "$RUNNER_HOME"
+OUT=$(OLD_RUNNER="$TMP/gone"; install_all)
+expect "dry run: a closed home and no old runner do not stop it" [ $? = 0 ]
+expect "dry run: says the closed home hides the runner's steps" says "is closed to"
+chmod 750 "$RUNNER_HOME"
+
+# The way back was removed with the old runner: asking for it must change nothing.
+OUT=$("$SELF" --dry-run rollback 2>&1)
+expect "rollback is refused as unknown" [ $? = 2 ]
+expect "rollback runs no step" fails says "would run"
 
 # The real run, up to its first step that would change something.
 DRY=0
