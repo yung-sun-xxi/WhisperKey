@@ -54,10 +54,22 @@ jobs:
       # repository and returns at once.
       # `exec`: a cancel signals this step's process only, and build-slot.sh
       # itself has to get it to leave the line at once.
+      # AGENT_TOOLING comes from the runner's .env: the shared copy of
+      # agent-tooling, since the job's user cannot read the owner's home.
       - name: Wait for a build slot
         shell: bash
         timeout-minutes: 185
-        run: exec "$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh" acquire --wait 180 "verify WhisperKey"
+        run: |
+          slot="${AGENT_TOOLING:-}/bin/build-slot.sh"
+          if [ -z "${AGENT_TOOLING:-}" ]; then
+            echo "::error::AGENT_TOOLING is not set in this runner's .env, so there is no build-slot.sh to run."
+            exit 1
+          fi
+          if [ ! -x "$slot" ]; then
+            echo "::error::No executable $slot on this runner (AGENT_TOOLING=$AGENT_TOOLING)."
+            exit 1
+          fi
+          exec "$slot" acquire --wait 180 "verify WhisperKey"
 
       # Measured over 40 runs up to 2026-12-20: 6.5 minutes at most, usually 1 to
       # 3. 20 leaves room for an empty cache and a loaded Mac, and stays under
@@ -74,7 +86,43 @@ jobs:
       - name: Release the build slot
         if: always()
         shell: bash
-        run: '"$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh" release'
+        run: |
+          slot="${AGENT_TOOLING:-}/bin/build-slot.sh"
+          if [ -x "$slot" ]; then "$slot" release; fi
+
+      # The job runs as its own user, whisperkey-ci, never as the owner (issue
+      # #268): it cannot reach his home, his login keychain or the home of
+      # Heldu's CI user. release.yml carries the same check.
+      - name: Isolation
+        if: always()
+        shell: bash
+        run: |
+          fail=0
+          me=$(id -un)
+          echo "whoami: $me"
+          if [ "$me" = a.stepanenkov ]; then
+            echo "FAIL the job runs as the owner"; fail=1
+          else
+            echo "ok   the job does not run as the owner"
+          fi
+          for home in /Users/a.stepanenkov /Users/heldu-ci; do
+            if [ ! -e "$home" ]; then
+              echo "ok   no $home on this Mac"
+            elif ls "$home" >/dev/null 2>&1; then
+              echo "FAIL the job lists $home"; fail=1
+            else
+              echo "ok   $home not readable"
+            fi
+          done
+          # Without -w or -g: only whether the item is there, never the key.
+          for service in WhisperKey.openai WhisperKey.groq; do
+            if security find-generic-password -s "$service" >/dev/null 2>&1; then
+              echo "FAIL the job finds $service in a keychain"; fail=1
+            else
+              echo "ok   no $service in any keychain the job sees"
+            fi
+          done
+          exit "$fail"
 
       # How much of the app was recompiled: the whole app from an empty cache.
       - name: Compiled app files
