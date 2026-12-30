@@ -12,7 +12,8 @@
 #
 #   1. checks that the file holds one certificate with its key, issued by Apple's
 #      G2 intermediate, and prints when it expires;
-#   2. adds that intermediate, because the CI user has no other copy of it;
+#   2. adds that intermediate, so the file carries its whole chain (the runner
+#      also needs it in the System keychain: RELEASING.md);
 #   3. sets both secrets, with a new random password.
 #
 # The key never reaches the disk unencrypted. Nothing is written to a keychain,

@@ -98,13 +98,25 @@ role and handles the private key.
    ```
 
    It refuses a file that holds anything but one Developer ID Application
-   certificate from G2, and adds the G2 intermediate to what it stores: the CI
-   user has no other copy of it, and signing needs the whole chain.
+   certificate from G2, and adds the G2 intermediate to what it stores.
 6. Delete the exported `.p12`: it holds the private key.
 7. Prove it with a trial release (see
    [Cutting an automated release](#cutting-an-automated-release)): it must end
    `notarized`, and the `Create signing keychain` step must list the new
    certificate's SHA-1.
+
+The runner also needs the G2 intermediate in the Mac's System keychain, once per
+Mac, until it expires in September 2031:
+
+```sh
+curl -fsSo /tmp/DeveloperIDG2CA.cer https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+sudo security add-certificates -k /Library/Keychains/System.keychain /tmp/DeveloperIDG2CA.cer
+```
+
+macOS ships the original intermediate but not G2, and on the runner, which has no
+desktop session, `codesign` does not use the copy in the job's keychain. Without
+this it fails with `unable to build chain to self-signed root for signer` and
+`errSecInternalComponent` (seen December 30, 2026, #270).
 
 Leave the old certificate in the keychain until it expires, and do not revoke
 it. `scripts/release.sh` signs with the one that expires last.
