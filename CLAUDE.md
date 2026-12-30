@@ -64,9 +64,9 @@ Fast loop: `scripts/verify.sh -t` (the package tests alone, no app build); `scri
    project itself, never to the name of the folder it sits in. Run the package's
    own commands through `scripts/verify.sh`, which passes `--package-path`; a bare
    `swift test` at the repository root finds no package.
-7. **The self-hosted runner's logs (`~/actions-runner-whisperkey/_diag`) write
-   decimals with a comma**, after this Mac's locale: `Back off 7,642 seconds` is
-   7.6 seconds, not two hours.
+7. **The self-hosted runner's logs (`/Users/whisperkey-ci/actions-runner/_diag`,
+   readable only with `sudo`) write decimals with a comma**, after this Mac's
+   locale: `Back off 7,642 seconds` is 7.6 seconds, not two hours.
 
 ## Releases
 

@@ -18,6 +18,10 @@ on:
         options:
           - developer-id
           - ad-hoc
+      publish:
+        description: 'Publish the GitHub Release (off: a trial that builds, signs and notarizes only)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -26,6 +30,39 @@ jobs:
   release:
     runs-on: [self-hosted, macOS, whisperkey]
     steps:
+      # First, before any secret is used: the job runs as its own user,
+      # whisperkey-ci, never as the owner (issue #268). ci.yml carries the same
+      # check.
+      - name: Isolation
+        shell: bash
+        run: |
+          fail=0
+          me=$(id -un)
+          echo "whoami: $me"
+          if [ "$me" = a.stepanenkov ]; then
+            echo "FAIL the job runs as the owner"; fail=1
+          else
+            echo "ok   the job does not run as the owner"
+          fi
+          for home in /Users/a.stepanenkov /Users/heldu-ci; do
+            if [ ! -e "$home" ]; then
+              echo "ok   no $home on this Mac"
+            elif ls "$home" >/dev/null 2>&1; then
+              echo "FAIL the job lists $home"; fail=1
+            else
+              echo "ok   $home not readable"
+            fi
+          done
+          # Without -w or -g: only whether the item is there, never the key.
+          for service in WhisperKey.openai WhisperKey.groq; do
+            if security find-generic-password -s "$service" >/dev/null 2>&1; then
+              echo "FAIL the job finds $service in a keychain"; fail=1
+            else
+              echo "ok   no $service in any keychain the job sees"
+            fi
+          done
+          exit "$fail"
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -55,6 +92,28 @@ jobs:
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Using $MODE distribution mode"
 
+      # Only a dispatch that says publish=false is a trial. The input is empty on
+      # a tag push, and a tag push always publishes. In an `if:` expression
+      # `inputs.publish != false` would get that wrong: there an empty input
+      # equals false.
+      - name: Resolve publishing
+        id: publish
+        env:
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          PUBLISH=true
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$PUBLISH_INPUT" = false ]; then
+            PUBLISH=false
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Publish the GitHub Release: $PUBLISH"
+          # Known now rather than after the build and the notarization.
+          if [ "$PUBLISH" = true ] && ! command -v gh >/dev/null; then
+            echo "::error::gh is not on this runner's PATH ($PATH); it publishes the release."
+            exit 1
+          fi
+
       - name: Create signing keychain
         if: steps.mode.outputs.mode == 'developer-id'
         env:
@@ -72,14 +131,24 @@ jobs:
             fi
           done
 
-          # The runner is a LaunchAgent in the owner's desktop session, so the
-          # user keychain search list is his live one. Remember it verbatim,
-          # minus any signing keychain a killed job may have left behind, so
-          # the post-step can put it back exactly.
+          # The runner is a LaunchDaemon under a user of its own, with no desktop
+          # session and normally no login keychain, so the user keychain search
+          # list may be empty. Remember it, one path a line, so the post-step can
+          # put it back. Left out: a signing keychain a killed job may have left
+          # behind, and an entry whose file does not exist (a login keychain never
+          # created), which `security` might refuse to set.
           SAVED_LIST="$RUNNER_TEMP/keychain-search-list.txt"
-          security list-keychains -d user \
-            | sed 's/^[[:space:]]*"//;s/"[[:space:]]*$//' \
-            | grep -v '/whisperkey-sign-' > "$SAVED_LIST" || true
+          CURRENT_LIST=$(security list-keychains -d user)
+          SAVED=()
+          while IFS= read -r LISTED; do
+            LISTED=${LISTED#*\"}
+            LISTED=${LISTED%\"*}
+            if [ -e "$LISTED" ] && [[ "$LISTED" != */whisperkey-sign-* ]]; then
+              SAVED+=("$LISTED")
+            fi
+          done <<<"$CURRENT_LIST"
+          : > "$SAVED_LIST"
+          if [ "${#SAVED[@]}" -gt 0 ]; then printf '%s\n' "${SAVED[@]}" > "$SAVED_LIST"; fi
           echo "KEYCHAIN_SEARCH_LIST_FILE=$SAVED_LIST" >> "$GITHUB_ENV"
 
           # A keychain that exists only for this job, with a password nobody
@@ -121,7 +190,7 @@ jobs:
           # (OTHER_CODE_SIGN_FLAGS=--keychain does not help), so the keychain
           # has to be on the list for the duration of the job. The post-step
           # below restores the saved list unconditionally.
-          security list-keychains -d user -s "$KEYCHAIN" $(cat "$SAVED_LIST")
+          security list-keychains -d user -s "$KEYCHAIN" "${SAVED[@]}"
           security find-identity -v -p codesigning "$KEYCHAIN"
 
       - name: Build, sign, package
@@ -137,16 +206,52 @@ jobs:
         if: always() && steps.mode.outputs.mode == 'developer-id'
         shell: bash
         run: |
+          # A failed restore must not leave the signing keychain behind, so both
+          # run and the step fails at the end.
+          FAILED=0
+          SAVED=()
           if [ -n "${KEYCHAIN_SEARCH_LIST_FILE:-}" ] && [ -f "$KEYCHAIN_SEARCH_LIST_FILE" ]; then
-            security list-keychains -d user -s $(cat "$KEYCHAIN_SEARCH_LIST_FILE")
+            while IFS= read -r LISTED; do SAVED+=("$LISTED"); done < "$KEYCHAIN_SEARCH_LIST_FILE"
+          fi
+          # An empty saved list needs no restore: delete-keychain takes the
+          # signing keychain, the only entry, off the list.
+          if [ "${#SAVED[@]}" -gt 0 ]; then
+            security list-keychains -d user -s "${SAVED[@]}" || FAILED=1
           fi
           if [ -n "${WHISPERKEY_KEYCHAIN:-}" ] && [ -f "$WHISPERKEY_KEYCHAIN" ]; then
-            security delete-keychain "$WHISPERKEY_KEYCHAIN"
+            security delete-keychain "$WHISPERKEY_KEYCHAIN" || FAILED=1
           fi
+          LEFT=$(security list-keychains -d user) || FAILED=1
           echo "Search list restored:"
-          security list-keychains -d user
+          echo "${LEFT:-    (empty)}"
+          if [[ "$LEFT" == */whisperkey-sign-* ]]; then
+            echo "::error::A signing keychain is still on the search list."
+            FAILED=1
+          fi
+          exit "$FAILED"
+
+      # A trial release (publish=false) ends here.
+      - name: Check the trial build
+        if: steps.publish.outputs.publish == 'false'
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        shell: bash
+        run: |
+          NOTARIZATION_FILE="build/notarization.txt"
+          if [ ! -f "$NOTARIZATION_FILE" ]; then
+            echo "::error::$NOTARIZATION_FILE not found; scripts/release.sh writes it at the end of every build."
+            exit 1
+          fi
+          NOTARIZATION=$(tr -d '[:space:]' < "$NOTARIZATION_FILE")
+          echo "$NOTARIZATION_FILE: $NOTARIZATION"
+          if [ "$MODE" = developer-id ] && [ "$NOTARIZATION" != notarized ]; then
+            echo "::error::The trial build is '$NOTARIZATION', expected notarized."
+            exit 1
+          fi
+          echo "Trial only: no GitHub Release was published."
 
       - name: Publish GitHub Release
+        if: steps.publish.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.ver.outputs.version }}
