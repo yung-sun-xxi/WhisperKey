@@ -28,7 +28,7 @@ final class TranscriptionClipboardHistoryTests: XCTestCase {
         tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("WhisperKey-TranscriptionClipboardHistoryTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        board = NSPasteboard(name: NSPasteboard.Name("WhisperKeyHistoryTests-\(UUID().uuidString)"))
+        board = try NamedTestPasteboard.make("WhisperKeyHistoryTests")
         board.clearContents()
         store = ClipboardHistoryStore(url: tempDir.appendingPathComponent("clipboard-history.json"))
         monitor = ClipboardMonitor.recording(

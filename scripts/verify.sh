@@ -26,6 +26,10 @@
 # this script rather than repeating them — see ~/PersonalProjects/AGENTS.md,
 # "One recipe, one home".
 #
+# CI has no desktop session, so macOS gives its tests no pasteboard: there, and
+# only there, the tests that need one are skipped (#268). A test skipped for any
+# other reason, or anywhere else, fails the run.
+#
 # Exit code is 0 only when every step succeeded.
 
 set -uo pipefail
@@ -59,7 +63,7 @@ while getopts "cbth" opt; do
     c) DO_CLEAN=1 ;;
     b) DO_TEST=0 ;;
     t) DO_BUILD=0 ;;
-    h) sed -n '2,29p' "$0"; exit 0 ;;
+    h) sed -n '2,33p' "$0"; exit 0 ;;
     *) exit 2 ;;
   esac
 done
@@ -176,23 +180,45 @@ if [ "$DO_TEST" = 1 ]; then
     echo "DEADLINE SCRIPT MISSING — $RUN_WITH_DEADLINE is required"
     exit 1
   fi
+  # The tests' own switch (NamedTestPasteboard.swift), and the text of its skip.
+  if [ -n "${CI:-}" ]; then
+    export WHISPERKEY_ALLOW_NO_PASTEBOARD=1
+  else
+    unset WHISPERKEY_ALLOW_NO_PASTEBOARD
+  fi
+  SKIP_REASON="no pasteboard service (#268)"
   START=$SECONDS
   "$RUN_WITH_DEADLINE" "$TEST_DEADLINE" -- env NSUnbufferedIO=YES swift test "${PACKAGE[@]}" >"$PKG_LOG" 2>&1
   STATUS=$?
   # Each test bundle prints its own "Executed N tests" total under its
   # "Test Suite 'X.xctest'" line; the last one alone is a single bundle's
-  # count, so the totals are summed across bundles.
-  EXECUTED="$(awk '
-    /Test Suite .*\.xctest. (passed|failed)/ { bundle = 1; next }
-    bundle && /Executed [0-9]+ tests?, with [0-9]+ failures?/ {
-      match($0, /Executed [0-9]+/); tests += substr($0, RSTART + 9, RLENGTH - 9)
-      match($0, /with [0-9]+/); failures += substr($0, RSTART + 5, RLENGTH - 5)
-      bundles++
+  # count, so the totals are summed across bundles. That N includes the skipped
+  # tests: "Executed 87 tests, with 21 tests skipped and 0 failures". A bundle
+  # whose total is not understood is counted, not passed over.
+  read -r TESTS SKIPPED FAILURES BUNDLES UNREAD <<<"$(awk '
+    function number(before) {
+      return match($0, before "[0-9]+") ? substr($0, RSTART + length(before), RLENGTH - length(before)) : 0
     }
-    { bundle = 0 }
-    END { if (bundles) printf "%d tests, %d failures, %d bundles", tests, failures, bundles }
+    /Test Suite .*\.xctest. (passed|failed)/ { bundles++; bundle = 1; next }
+    bundle && /Executed [0-9]+ tests?, with ([0-9]+ tests? skipped and )?[0-9]+ failures?/ {
+      tests += number("Executed ")
+      if (/ skipped and /) { skipped += number("with "); failures += number("skipped and ") }
+      else failures += number("with ")
+      read++
+      bundle = 0
+    }
+    END { print tests + 0, skipped + 0, failures + 0, bundles + 0, bundles - read }
   ' "$PKG_LOG")"
-  echo "swift test  $((SECONDS - START))s — ${EXECUTED:-no test summary found}"
+  SKIPPED_NO_PASTEBOARD="$(grep -cF "Test skipped - $SKIP_REASON" "$PKG_LOG")"
+  if [ "$BUNDLES" = 0 ]; then
+    echo "swift test  $((SECONDS - START))s — no test summary found"
+  else
+    echo "swift test  $((SECONDS - START))s — $((TESTS - SKIPPED)) tests run, $SKIPPED skipped, $FAILURES failures, $BUNDLES bundles"
+  fi
+  if [ "$SKIPPED_NO_PASTEBOARD" != 0 ]; then
+    echo "            $SKIPPED_NO_PASTEBOARD skipped: macOS has no pasteboard outside a desktop session (#268)."
+    echo "            The full run is a local scripts/verify.sh."
+  fi
   # The wrapper's own line: what it killed, and why.
   grep -oE "run-with-deadline: .*" "$PKG_LOG"
   if [ "$STATUS" = 124 ]; then
@@ -204,6 +230,22 @@ if [ "$DO_TEST" = 1 ]; then
   if [ "$STATUS" != 0 ]; then
     echo "FAILURES:"
     grep -E "error:|failed" "$PKG_LOG" | sort -u | head -40
+    echo "(full log: $PKG_LOG)"
+    exit 1
+  fi
+  if [ "$BUNDLES" = 0 ] || [ "$UNREAD" != 0 ]; then
+    echo "TEST TOTALS NOT READ: $UNREAD of $BUNDLES bundles, so a skipped test could go unseen"
+    echo "(full log: $PKG_LOG)"
+    exit 1
+  fi
+  if [ "$SKIPPED" != "$SKIPPED_NO_PASTEBOARD" ]; then
+    echo "TESTS SKIPPED for a reason other than \"$SKIP_REASON\":"
+    grep -F "Test skipped" "$PKG_LOG" | grep -vF "Test skipped - $SKIP_REASON"
+    echo "(full log: $PKG_LOG)"
+    exit 1
+  fi
+  if [ "$SKIPPED" != 0 ] && [ -z "${CI:-}" ]; then
+    echo "TESTS SKIPPED outside CI: every test runs here"
     echo "(full log: $PKG_LOG)"
     exit 1
   fi

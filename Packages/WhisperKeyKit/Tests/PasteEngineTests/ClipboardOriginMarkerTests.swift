@@ -15,9 +15,9 @@ final class ClipboardOriginMarkerTests: XCTestCase {
     private var captures: [(text: String, origin: ClipboardEntryOrigin)] = []
     private var monitor: ClipboardMonitor!
 
-    override func setUp() {
-        super.setUp()
-        board = NSPasteboard(name: NSPasteboard.Name("WhisperKeyOriginTests-\(UUID().uuidString)"))
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        board = try NamedTestPasteboard.make("WhisperKeyOriginTests")
         board.clearContents()
         captures = []
         monitor = ClipboardMonitor(pasteboard: SystemClipboardReader(pasteboard: board)) { [weak self] text, origin, _ in
