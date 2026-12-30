@@ -72,10 +72,10 @@ if [[ "$RELEASE_MODE" == "developer-id" ]]; then
         exit 1
     fi
 
-    # Resolve the Developer ID Application identity (requires exactly one match).
+    # The newest Developer ID Application identity, as a SHA-1: a renewed
+    # certificate and the one it replaces have the same name.
     if [[ -z "$SIGN_IDENTITY" ]]; then
-        SIGN_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" \
-            | awk -F'"' '/Developer ID Application/ {print $2; exit}')
+        SIGN_IDENTITY=$("$SCRIPT_DIR/signing-identity.sh" "$KEYCHAIN") || SIGN_IDENTITY=""
     fi
     if [[ -z "${SIGN_IDENTITY:-}" ]]; then
         echo "ERROR: No 'Developer ID Application' identity found in the login keychain." >&2
@@ -125,6 +125,8 @@ cat > "$EXPORT_OPTIONS_PLIST" <<PLIST
     <string>manual</string>
     <key>teamID</key>
     <string>$TEAM_ID</string>
+    <key>signingCertificate</key>
+    <string>$SIGN_IDENTITY</string>
 </dict>
 </plist>
 PLIST
