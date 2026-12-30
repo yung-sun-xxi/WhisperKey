@@ -242,8 +242,8 @@ secrets, signs and notarizes, and deletes it in a post-step that also restores
 that user's keychain search list. No signing credential persists on the
 runner between runs, and the owner has no second keychain password to know.
 
-The runner's installer is `scripts/ci-runner/install.sh` (`install`, `rollback`,
-`--dry-run`).
+The runner's installer is `scripts/ci-runner/install.sh` (`--dry-run` prints
+its steps and changes nothing).
 
 If Apple rejects the notarytool credentials while the job stores the profile,
 the step emits a warning and the job goes on; `release.sh` then builds the
