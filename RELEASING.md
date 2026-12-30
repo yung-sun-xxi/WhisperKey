@@ -24,9 +24,10 @@ Create `release.local.env` in the repository root:
 WHISPERKEY_TEAM_ID=<APPLE_DEVELOPER_TEAM_ID>
 WHISPERKEY_NOTARY_PROFILE=WhisperKey-Notary
 
-# Optional. If omitted, scripts/release.sh uses the first Developer ID
-# Application identity in the login keychain.
-# WHISPERKEY_SIGN_IDENTITY="Developer ID Application: Your Name (<TEAM_ID>)"
+# Optional. If omitted, scripts/release.sh uses the Developer ID Application
+# identity in the login keychain that expires last. A SHA-1 works even when two
+# certificates share a name; a name does not.
+# WHISPERKEY_SIGN_IDENTITY="<SHA-1 of the certificate>"
 ```
 
 `release.local.env` is ignored by git. The Team ID, bundle ID, and certificate
@@ -38,10 +39,8 @@ release flow reusable by forks and less owner-specific.
 1. Confirm Apple Developer Program membership is active for the Team ID in
    `WHISPERKEY_TEAM_ID`.
 
-2. Install the Developer ID Application certificate.
-
-   In Xcode: Settings -> Accounts -> select team -> Manage Certificates -> +
-   Developer ID Application.
+2. Install the Developer ID Application certificate: steps 1-3 of
+   [Renewing the Developer ID certificate](#renewing-the-developer-id-certificate).
 
    Verify it is available:
 
@@ -67,6 +66,48 @@ release flow reusable by forks and less owner-specific.
    ```sh
    xcrun notarytool history --keychain-profile "$WHISPERKEY_NOTARY_PROFILE"
    ```
+
+## Renewing the Developer ID certificate
+
+Certificates issued from Apple's G2 intermediate are valid for about a year, so
+this repeats every year. The current one expires on January 29, 2028. Releases
+already shipped keep working after that, because they are notarized and
+timestamped; only new ones cannot be signed.
+
+The owner does all of this except the last step: it needs the Account Holder
+role and handles the private key.
+
+1. In Keychain Access, select any item that is not a key, then choose Keychain
+   Access -> Certificate Assistant -> Request a Certificate From a Certificate
+   Authority. With a key selected, the request reuses that key. Enter an email
+   address and a common name such as `WhisperKey Developer ID 2028`, choose
+   "Saved to disk" and leave the CA email empty.
+2. On <https://developer.apple.com/account/resources/certificates/add>, choose
+   Developer ID Application, upload the request and download the certificate.
+   The page should say that certificates are issued from the G2 intermediary; if
+   it offers a choice of intermediary instead, choose G2 Sub-CA.
+3. Open the downloaded `.cer` to add it to the login keychain.
+4. In Keychain Access -> login -> My Certificates, export the new certificate as
+   a `.p12`, protected with any password. The old one has the same name: tell
+   them apart by the expiration date.
+5. In a terminal, set both repository secrets. The script asks for the password
+   from step 4.
+
+   ```sh
+   scripts/set-signing-secret.sh ~/Desktop/devid.p12
+   ```
+
+   It refuses a file that holds anything but one Developer ID Application
+   certificate from G2, and adds the G2 intermediate to what it stores: the CI
+   user has no other copy of it, and signing needs the whole chain.
+6. Delete the exported `.p12`: it holds the private key.
+7. Prove it with a trial release (see
+   [Cutting an automated release](#cutting-an-automated-release)): it must end
+   `notarized`, and the `Create signing keychain` step must list the new
+   certificate's SHA-1.
+
+Leave the old certificate in the keychain until it expires, and do not revoke
+it. `scripts/release.sh` signs with the one that expires last.
 
 ## Cutting a Release
 
@@ -201,32 +242,17 @@ the keychain or importing the certificate still fails the job.
 
 | Name | Kind | Value |
 |------|------|-------|
-| `SIGNING_CERTIFICATE_P12_BASE64` | secret | The `Developer ID Application` identity (certificate + private key) as a base64-encoded `.p12`, legacy PKCS#12 encryption |
+| `SIGNING_CERTIFICATE_P12_BASE64` | secret | The `Developer ID Application` identity (certificate + private key) and the G2 intermediate as a base64-encoded `.p12`, legacy PKCS#12 encryption |
 | `SIGNING_CERTIFICATE_PASSWORD` | secret | Password of that `.p12` |
 | `NOTARY_APPLE_ID` | secret | Apple ID used for notarization |
 | `NOTARY_APP_SPECIFIC_PASSWORD` | secret | App-specific password for that Apple ID |
 | `WHISPERKEY_TEAM_ID` | variable | Team ID |
 
-To regenerate the certificate secret after the identity is reissued, export it
-from the login keychain and re-encode. `security export` writes every identity in
-the keychain, so filter to the one certificate first:
-
-```sh
-P12PASS=$(openssl rand -hex 24)
-security export -k ~/Library/Keychains/login.keychain-db -t identities -f pkcs12 \
-    -P "$P12PASS" -o all.p12
-openssl pkcs12 -legacy -in all.p12 -passin pass:"$P12PASS" -nodes -out all.pem
-# keep only the "Developer ID Application" key and certificate from all.pem
-openssl pkcs12 -export -legacy -inkey devid.key -in devid.crt \
-    -name "Developer ID Application: ALEXANDER STEPANENKOV (UGLRY9ACZ6)" \
-    -passout pass:"$P12PASS" -out devid.p12
-base64 < devid.p12 | gh secret set SIGNING_CERTIFICATE_P12_BASE64
-printf %s "$P12PASS" | gh secret set SIGNING_CERTIFICATE_PASSWORD
-rm all.p12 all.pem devid.key devid.crt devid.p12
-```
-
-`-legacy` matters: `security import` rejects the AES-encrypted PKCS#12 that
-OpenSSL 3 writes by default ("MAC verification failed").
+`scripts/set-signing-secret.sh` sets both certificate secrets; see
+[Renewing the Developer ID certificate](#renewing-the-developer-id-certificate).
+It writes legacy PKCS#12 encryption, because `security import` rejects the
+AES-encrypted PKCS#12 that OpenSSL 3 writes by default ("MAC verification
+failed").
 
 The Apple app-specific password lives only in the repository secret and, on the
 maintainer machine, in the login keychain as the `WhisperKey-Notary` notarytool
