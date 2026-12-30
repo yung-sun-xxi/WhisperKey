@@ -36,8 +36,10 @@ enum NamedTestPasteboard {
         return result?.takeUnretainedValue() as? NSPasteboard
     }
 
-    private struct MissingService: LocalizedError {
-        var errorDescription: String? {
+    /// XCTest prints the description in the failure and the localized one below it.
+    private struct MissingService: LocalizedError, CustomStringConvertible {
+        var errorDescription: String? { description }
+        var description: String {
             "macOS gave no pasteboard: its service runs only in a desktop session. "
                 + "Run the tests from one, or set \(allowMissingVariable)=1 to skip them."
         }
