@@ -168,7 +168,8 @@ The public release feed is available at
 WhisperKey is currently an owner-driven project. Forks are welcome, but upstream
 changes are accepted at the owner's discretion.
 
-Public pull requests do not run on the owner's self-hosted Mac runner.
+CI for a pull request from an outside contributor runs on the owner's self-hosted
+Mac runner only after the maintainer approves that run.
 
 ## License
 

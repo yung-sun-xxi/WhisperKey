@@ -33,6 +33,11 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 1
 
+# The shared tools (build-slot.sh, run-with-deadline.sh, bundle-check.sh). The CI
+# runner's user cannot read the owner's home and sets AGENT_TOOLING to the shared
+# copy, /Users/Shared/agent-tooling (#268, scripts/ci-runner/install.sh).
+AGENT_TOOLING="${AGENT_TOOLING:-$HOME/PersonalProjects/agent-tooling}"
+
 DERIVED="build/verify"
 # The WhisperKey scheme carries an "Install to /Applications" build phase that
 # exits early when CI=true, which GitHub Actions sets for itself. Locally it
@@ -82,7 +87,7 @@ fi
 # exit at once, so the caller waits in the background where the owner can see
 # it. CI has nobody to wait for it and waits here. Required, not optional, like
 # bundle-check.sh below.
-BUILD_SLOT="$HOME/PersonalProjects/agent-tooling/bin/build-slot.sh"
+BUILD_SLOT="$AGENT_TOOLING/bin/build-slot.sh"
 BUILD_SLOT_HELD=0
 release_build_slot() {
   if [ "$BUILD_SLOT_HELD" = 1 ]; then
@@ -166,7 +171,7 @@ if [ "$DO_TEST" = 1 ]; then
   # inside CI's 20 minutes for the whole script. NSUnbufferedIO: without it the
   # log of a killed run stops mid-line, before the test that hung.
   TEST_DEADLINE=600
-  RUN_WITH_DEADLINE="$HOME/PersonalProjects/agent-tooling/bin/run-with-deadline.sh"
+  RUN_WITH_DEADLINE="$AGENT_TOOLING/bin/run-with-deadline.sh"
   if [ ! -x "$RUN_WITH_DEADLINE" ]; then
     echo "DEADLINE SCRIPT MISSING — $RUN_WITH_DEADLINE is required"
     exit 1
@@ -228,7 +233,7 @@ if [ "$DO_BUILD" = 1 ]; then
 
   # The bundle carries only what the app reads at runtime: no docs, notes or
   # web pages copied in by a folder the project takes whole.
-  "$HOME/PersonalProjects/agent-tooling/bin/bundle-check.sh" "$APP"
+  "$AGENT_TOOLING/bin/bundle-check.sh" "$APP"
   if [ $? != 0 ]; then
     echo "BUNDLE CHECK FAILED: $APP holds files the app never reads"
     exit 1
