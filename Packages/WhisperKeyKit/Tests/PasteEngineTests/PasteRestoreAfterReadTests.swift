@@ -144,7 +144,7 @@ final class PasteRestoreAfterReadTests: XCTestCase {
     /// The system pasteboard keeps the promise: a read gets the transcript, the origin
     /// marker is on the item from the start, and the read fires the signal.
     func testARealPasteboardKeepsThePromiseAndFiresTheSignal() async throws {
-        let board = NSPasteboard(name: NSPasteboard.Name("WhisperKeyPromiseTests-\(UUID().uuidString)"))
+        let board = try NamedTestPasteboard.make("WhisperKeyPromiseTests")
         defer { board.releaseGlobally() }
         board.clearContents()
         let pasteboard = SystemTranscriptionPasteboard(pasteboard: board)
@@ -163,8 +163,8 @@ final class PasteRestoreAfterReadTests: XCTestCase {
 
     /// The real pasteboard through the whole swap: the target reads during the paste,
     /// gets the transcript, and the user's own copy is back afterwards, unmarked.
-    func testARealPasteboardSwapHandsTheTranscriptToTheTargetAndRestores() async {
-        let board = NSPasteboard(name: NSPasteboard.Name("WhisperKeyPromiseTests-\(UUID().uuidString)"))
+    func testARealPasteboardSwapHandsTheTranscriptToTheTargetAndRestores() async throws {
+        let board = try NamedTestPasteboard.make("WhisperKeyPromiseTests")
         defer { board.releaseGlobally() }
         board.clearContents()
         board.setString("what the user copied", forType: .string)
