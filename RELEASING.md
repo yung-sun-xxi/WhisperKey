@@ -180,13 +180,17 @@ self-hosted macOS runner when a `v*` tag is pushed (or via manual
 `workflow_dispatch` with a version input), then publishes/updates the GitHub
 Release with the DMG.
 
-The runner is a LaunchAgent in the owner's desktop session, so the login
-keychain is his live one and the job never writes to it. Instead the release job
-builds a keychain of its own under `$RUNNER_TEMP`, with a password generated
-inside the job, imports the Developer ID identity and the notarytool profile
-into it from repository secrets, signs and notarizes, and deletes it in a
-post-step that also restores the user keychain search list. Nothing persists on
-the runner between runs, and the owner has no second keychain password to know.
+The runner is a LaunchDaemon under its own standard user, `whisperkey-ci`, with
+no desktop session and no access to the owner's home or login keychain; the job
+checks that first and stops if it is not so. The release job builds a keychain of
+its own under `$RUNNER_TEMP`, with a password generated inside the job, imports
+the Developer ID identity and the notarytool profile into it from repository
+secrets, signs and notarizes, and deletes it in a post-step that also restores
+that user's keychain search list. No signing credential persists on the
+runner between runs, and the owner has no second keychain password to know.
+
+The runner's installer is `scripts/ci-runner/install.sh` (`install`, `rollback`,
+`--dry-run`).
 
 If Apple rejects the notarytool credentials while the job stores the profile,
 the step emits a warning and the job goes on; `release.sh` then builds the
@@ -250,6 +254,16 @@ push and a dispatch name the same outcome the same way:
 | `notarized` | `WhisperKey v<VERSION>` |
 | `not-notarized` | `WhisperKey v<VERSION> (not notarized)` |
 | `ad-hoc` | `WhisperKey v<VERSION> (temporary ad-hoc build)` |
+
+To try the whole path without publishing, run a trial release:
+
+```sh
+gh workflow run release.yml -f version=1.2.0 -f publish=false
+```
+
+It builds, signs and notarizes the same way, then prints
+`build/notarization.txt` and publishes nothing. In `developer-id` mode it fails
+unless the build is `notarized`. A tag push always publishes.
 
 A tag build uses `developer-id` mode. Dispatching manually accepts either mode
 through the `release_mode` input; `ad-hoc` is a fallback for when the Developer
